@@ -202,6 +202,21 @@ func _build() -> void:
 	_status_label.add_theme_color_override("font_color", Palette.TEXT_MUTED)
 	add_child(_status_label)
 
+	# 版权/联系方式标注（常驻最底部）
+	var copyright := Label.new()
+	copyright.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	copyright.anchor_left = 0.02
+	copyright.anchor_right = 0.98
+	copyright.offset_top = -26
+	copyright.offset_bottom = -6
+	copyright.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	copyright.add_theme_font_size_override("font_size", 10)
+	copyright.add_theme_color_override("font_color", Color(0.55, 0.57, 0.62, 0.85))
+	copyright.text = "Copyright © 2026 mzhzyx · github.com/mzhzyx · QQ 2807043960 · zyx7263@qq.com"
+	copyright.clip_text = true
+	copyright.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	add_child(copyright)
+
 
 func _tech_panel_style() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -254,7 +269,9 @@ func _make_chapter_row(ch: Dictionary, unlocked: bool) -> Control:
 	var composer: String = str(chart_meta.get("composer", chart_meta.get("artist", "—")))
 
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(0, 78)
+	# 曲名/作者完整信息放 tooltip，卡片内只放章节名与难度，避免窄卡片反复截断
+	b.tooltip_text = "本关曲目：%s — %s" % [song, composer]
+	b.custom_minimum_size = Vector2(0, 86)
 	b.disabled = not unlocked
 	b.flat = false
 	b.add_theme_stylebox_override("normal",
@@ -297,22 +314,36 @@ func _make_chapter_row(ch: Dictionary, unlocked: bool) -> Control:
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(vb)
 
+	# 卡片可用宽度约 160px，"中文 + 英文"挤一行必然被截断，
+	# 拆成中文一行、英文一行；数字编号已独立成列，不再重复
 	var title := Label.new()
-	title.text = "%s  %s" % [ch["title"], ch["title_en"]]
+	title.text = ch["title"]
 	title.add_theme_font_size_override("font_size", 17)
 	title.add_theme_color_override("font_color", Palette.TEXT if unlocked else Color(0.55, 0.58, 0.62))
 	title.clip_text = true
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	vb.add_child(title)
 
+	var title_en := Label.new()
+	title_en.text = ch["title_en"]
+	title_en.add_theme_font_size_override("font_size", 11)
+	title_en.add_theme_color_override("font_color",
+		Palette.INK_SOFT if unlocked else Color(0.62, 0.64, 0.68))
+	title_en.clip_text = true
+	title_en.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	vb.add_child(title_en)
+
+	# 曲名/作者在右下角角色信息卡里已有完整展示，此处只留难度，避免重复被截断
 	var meta := Label.new()
 	var diff: int = ch["difficulty"]
 	var stars := ""
 	for i in range(13):
 		stars += "◆" if i < diff else "◇"
-	meta.text = "%s  ·  %s  ·  难度 %s" % [song, composer, stars]
-	meta.add_theme_font_size_override("font_size", 11)
+	meta.text = "难度 %s" % stars
+	meta.add_theme_font_size_override("font_size", 10)
 	meta.add_theme_color_override("font_color", Palette.TEXT_MUTED)
 	meta.clip_text = true
+	meta.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	vb.add_child(meta)
 
 	if not unlocked:
