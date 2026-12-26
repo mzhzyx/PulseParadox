@@ -19,6 +19,7 @@ var hud: Control
 var chart: Chart
 var clock: AudioClock
 var judge: Judge
+var stage: StageDirector
 
 var _notes: Array[Chart.Note] = []
 var _visuals: Array[NoteVisual] = []
@@ -55,6 +56,12 @@ func setup(c: Chart, clk: AudioClock) -> void:
 	_build_nodes()
 	chart = c
 	clock = clk
+
+	# 舞台导演：把谱面的判定线关键帧 / 演出事件接进运行时
+	stage = StageDirector.new()
+	stage.build(c.data.tracks, c.data.events)
+	NoteVisual.stage = stage
+
 	judge = Judge.new()
 	add_child(judge)
 	judge.setup(chart, clock)
@@ -75,10 +82,44 @@ func _build_lane_rects() -> void:
 	_lane_rects.clear()
 	var w := _screen_size.x
 	var h := _screen_size.y
-	var line_y := h * 0.78
 	var lane_w := w / float(Chart.LANES)
 	for i in Chart.LANES:
 		_lane_rects.append(Rect2(i * lane_w, 0, lane_w, h))
+
+
+## 按谱面编排更新判定线形态与车道位置
+func _update_stage(t: float) -> void:
+	if stage == null or judge_line == null:
+		return
+	var ev := stage.evaluate(t)
+
+	# 车道归一化 X（判定线与音符共用）
+	var lane_x: Array = []
+	for i in Chart.LANES:
+		lane_x.append(stage.lane_x(i, t, NoteVisual.LANE_X[i]))
+	NoteVisual.stage_lane_x = lane_x
+
+	if not stage.has_tracks():
+		return
+
+	judge_line.set("stage_lane_x", lane_x)
+	judge_line.set("stage_shape", int(ev["shape"]))
+	judge_line.set("stage_wave_amp", float(ev["wave_amp"]))
+	judge_line.set("stage_wave_freq", float(ev["wave_freq"]))
+	judge_line.set("stage_phase", float(ev["phase"]))
+	judge_line.set("stage_split", float(ev["split_amount"]))
+	judge_line.set("stage_dy", float(ev["line_dy"]))
+	judge_line.set("stage_scale", float(ev["line_scale"]))
+	judge_line.set("line_alpha_scale", float(ev["line_alpha"]))
+	judge_line.set("stage_pulse", float(ev["pulse"]))
+	judge_line.set("stage_reverse", bool(ev["reverse"]))
+	NoteVisual.stage_reverse = bool(ev["reverse"])
+
+	# 反转时判定线移到上半屏，音符改为自下而上
+	var line_y := _screen_size.y * (0.22 if bool(ev["reverse"]) else 0.78) + float(ev["line_dy"])
+	for v in _visuals:
+		if is_instance_valid(v):
+			v.hit_y = line_y
 
 
 func _spawn_notes() -> void:
@@ -165,6 +206,9 @@ func _process(delta: float) -> void:
 	judge_line.set("beat_pulse", beat_pulse)
 	judge_line.set("resonance", GameState.current_resonance)
 	judge_line.set("paradox", GameState.paradox_mode)
+
+	# 舞台编排：按谱面关键帧求值，驱动判定线形态与车道位置
+	_update_stage(t)
 
 	# 判定
 	judge.update(t)
