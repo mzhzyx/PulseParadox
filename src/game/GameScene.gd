@@ -296,6 +296,21 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _lane_at(pos: Vector2) -> int:
+	# 命中区必须跟随编排后的车道位置：音符画在哪儿，玩家就点哪儿。
+	# 若仍按固定均分区域判定，判定线/车道一旦移动，玩家点显示位置就判不中。
+	# 音游以容错优先：整个屏幕归属到"最近的车道"。
+	var n := NoteVisual.stage_lane_x.size()
+	if n > 0:
+		var x := pos.x / _screen_size.x
+		var best := 0
+		var best_d := 1e9
+		for i in n:
+			var d := absf(x - float(NoteVisual.stage_lane_x[i]))
+			if d < best_d:
+				best_d = d
+				best = i
+		return best
+	# 回退：固定均分区域
 	for i in _lane_rects.size():
 		if _lane_rects[i].has_point(pos):
 			return i
