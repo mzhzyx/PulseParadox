@@ -63,6 +63,10 @@ class ChartData:
 	var bgm_gain_db: float = 0.0
 	var story_chapter: String = ""
 	var notes_count: int = 0
+	## 判定线编排（原始字典，运行时由 StageDirector 求值驱动）
+	var tracks: Array = []
+	## 演出事件（原始字典）
+	var events: Array = []
 
 	func duration() -> float:
 		var d := 0.0
@@ -89,6 +93,9 @@ func load_from_dict(d: Dictionary) -> bool:
 	data.preview_start = float(d.get("preview_start", 0.0))
 	data.story_chapter = d.get("chapter", "")
 	data.bgm_gain_db = float(d.get("bgm_gain_db", 0.0))
+	# 判定线编排与演出事件：原样保留，运行时由 StageDirector 求值
+	data.tracks = d.get("tracks", [])
+	data.events = d.get("events", [])
 
 	data.notes.clear()
 	for nd in d.get("notes", []):
@@ -123,6 +130,7 @@ func to_dict() -> Dictionary:
 		"character": data.character, "audio": data.audio_path,
 		"preview_start": data.preview_start, "chapter": data.story_chapter,
 		"bgm_gain_db": data.bgm_gain_db, "notes": arr,
+		"tracks": data.tracks, "events": data.events,
 	}
 
 
