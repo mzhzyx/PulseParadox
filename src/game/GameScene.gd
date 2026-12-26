@@ -113,6 +113,7 @@ func _update_stage(t: float) -> void:
 	judge_line.set("line_alpha_scale", float(ev["line_alpha"]))
 	judge_line.set("stage_pulse", float(ev["pulse"]))
 	judge_line.set("stage_reverse", bool(ev["reverse"]))
+	judge_line.set("stage_frozen", bool(ev["frozen"]))
 	NoteVisual.stage_reverse = bool(ev["reverse"])
 
 	# 反转时判定线移到上半屏，音符改为自下而上
@@ -323,9 +324,12 @@ func _on_note_judged(note: Chart.Note, j: int) -> void:
 	_hit_count[j] = _hit_count.get(j, 0) + 1
 	GameState.report_judgement(j, note.type)
 
-	# 特效
-	var x: float = float(LANE_X[note.lane]) * _screen_size.x
-	var y := _screen_size.y * 0.78
+	# 特效：位置跟随编排后的车道与判定线（否则判定线移动后特效会飘在屏幕外）
+	var lx: float = float(NoteVisual.LANE_X[note.lane])
+	if NoteVisual.stage_lane_x.size() > note.lane:
+		lx = float(NoteVisual.stage_lane_x[note.lane])
+	var x: float = lx * _screen_size.x
+	var y := _screen_size.y * (0.22 if NoteVisual.stage_reverse else 0.78)
 	_spawn_effect(x, y, j)
 
 	# 判定文字
