@@ -11,6 +11,7 @@
 | story_bgm.ogg | Vessel of Eternity | Tricks & Traps | CC0 1.0 Universal (Public Domain) |
 | extra_starting_over.ogg | Starting Over | Tricks & Traps | CC0 1.0 Universal (Public Domain) |
 | extra_glory_days.ogg | Glory Days | Tricks & Traps | CC0 1.0 Universal (Public Domain) |
+| extra_passing_timeline.ogg | Passing Timeline | Tricks & Traps | CC0 1.0 Universal (Public Domain) |
 
 另：`ch0_unrestrained_truth.ogg` 预定为 **Unrestrained Truth — XH (SG)**，
 由作者授权使用，需自行放入音频文件后即可生效。
