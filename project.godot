@@ -1,0 +1,68 @@
+; Pulse Paradox / 脉搏悖论
+; Godot 4.8 项目配置
+; Copyright (c) 2026 mzhzyx. Licensed under MIT.
+
+config_version=5
+
+[application]
+
+config/name="Pulse Paradox"
+config/description="脉搏悖论 — 共鸣层音游 / A rhythm game set in the Resonance Layer."
+config/version="0.1.0"
+run/main_scene="res://src/ui/Main.tscn"
+config/features=PackedStringArray("4.8", "GL Compatibility")
+config/icon="res://assets/ui/icon.png"
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.949, 0.929, 0.886, 1)
+
+[autoload]
+
+GameState="*res://src/core/GameState.gd"
+Sfx="*res://src/audio/SfxPlayer.gd"
+Music="*res://src/audio/MusicPlayer.gd"
+
+[audio]
+
+buses/default_bus_layout="res://default_bus_layout.tres"
+
+[display]
+
+window/size/viewport_width=720
+window/size/viewport_height=1280
+window/size/window_width_override=450
+window/size/window_height_override=800
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=1
+
+[dotnet]
+
+project/assembly_name="PulseParadox"
+
+[file_customization]
+
+folder_colors={
+"res://assets/": "blue",
+"res://src/": "teal"
+}
+
+[gui]
+
+theme/custom="res://assets/ui/theme.tres"
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_2d=1
+environment/defaults/default_clear_color=Color(0.949, 0.929, 0.886, 1)
+2d/snap/snap_2d_transforms_to_pixel=false
+
+[audio]
+
+driver/enable_input=false

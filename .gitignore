@@ -1,0 +1,34 @@
+# Godot 4+
+.godot/
+*.gd.log
+gd.log
+
+# 构建产物
+build/
+*.apk
+*.aab
+*.pck
+*.zip
+export_credentials.cfg
+
+# 截图与临时调试文件
+shot_*.png
+shot_*.png.import
+tools/*.txt
+tools/*.bak
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+*.swp
+*~
+Thumbs.db
+.DS_Store
+
+# 中间产物：手绘立绘备份、AI 立绘原图、布局探针
+assets/art/_portrait_handdrawn_bak/
+assets/art/portrait_src/
+tools/ProbeAnchor.gd
+tools/ProbeLayout2.gd
+tools/ProbeLayout2.tscn
+tools/ProbeColors.gd
