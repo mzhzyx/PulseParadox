@@ -40,6 +40,8 @@ const LANE_X := [0.16, 0.383, 0.617, 0.84]
 @export var stage_pulse := 0.0
 ## 反转（REVERSE 事件：判定线翻到上方，音符从下方来）
 @export var stage_reverse := false
+## 冻结（FREEZE 事件：判定线停止呼吸/波动，视觉上"僵住"）
+@export var stage_frozen := false
 
 var _w := 720.0
 var _h := 1280.0
@@ -86,6 +88,9 @@ func _draw() -> void:
 	if stage_reverse:
 		y = _h * 0.22 + stage_dy
 	var breathe := (1.0 + beat_pulse * 0.045 + resonance * 0.03) * stage_scale
+	# FREEZE：停止呼吸与波动，判定线僵住
+	if stage_frozen:
+		breathe = stage_scale
 	breathe *= 1.0 + stage_pulse * 0.22
 	var lw := 5.0 * breathe
 	# 事件控制的不透明度（FADE / VANISH）；淡出时整体一起虚化
@@ -183,6 +188,10 @@ func _draw_main_line(y: float, lw: float, alpha: float = 1.0) -> void:
 	for p in _base_edge:
 		var yy := y
 		var nx := p.x * (_w / 720.0)
+		if stage_frozen:
+			# 冻结时不波动，保持当前形态的静态基线
+			pts.append(Vector2(nx, yy + p.y))
+			continue
 		match stage_shape:
 			2:  # WAVE —— 正弦波动
 				yy += sin(nx / _w * float(stage_wave_freq) * TAU + stage_phase
