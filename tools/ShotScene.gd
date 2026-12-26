@@ -5,11 +5,12 @@ extends Control
 ##   godot --path . res://tools/ShotScene.tscn -- <模式> [参数...]
 ##
 ## 模式 ui   : <模式> ui <场景路径> <输出名> [帧数]
-## 模式 game : <模式> game <章节号> <输出名> [帧数]
+## 模式 game : <模式> game <章节号> <输出名> [帧数] [跳转秒数]
 ##
 ## 例：
 ##   godot --path . res://tools/ShotScene.tscn -- ui res://src/ui/Main.tscn shot_main 60
 ##   godot --path . res://tools/ShotScene.tscn -- game ch1 shot_game 150
+##   godot --path . res://tools/ShotScene.tscn -- game ch1 shot_stage 40 44.5
 
 var _vp: SubViewport
 var _frames := 0
@@ -17,6 +18,7 @@ var _target := 40
 var _out := "res://shot.png"
 var _mode := "ui"
 var _args: Array = []
+var _seek_to := -1.0        # 游戏模式：直接跳到歌曲指定时间再截图
 
 
 func _ready() -> void:
@@ -84,6 +86,7 @@ func _setup_game() -> void:
 	var chapter_id := str(_args[1]) if _args.size() >= 2 else "ch1"
 	_out = "res://%s.png" % (str(_args[2]) if _args.size() >= 3 else "shot_game")
 	_target = int(_args[3]) if _args.size() >= 4 else 150
+	_seek_to = float(_args[4]) if _args.size() >= 5 else -1.0
 
 	var chart := Chart.new()
 	chart.load_from_dict(ChartLibrary.chapter_chart(chapter_id))
@@ -107,6 +110,12 @@ func _setup_game() -> void:
 	hud.call("set_song_info", chart.data.title, "原曲作者：%s" % chart.data.composer)
 
 	clock.start(0.5)
+	# 跳到指定歌曲时间（截图判定线编排用），冻结在该时刻
+	if _seek_to >= 0.0:
+		await get_tree().process_frame
+		clock.seek_to(_seek_to)
+		# 立刻推进一次舞台，避免首帧还未驱动
+		gs.call("_update_stage", _seek_to)
 
 
 func _process(_d: float) -> void:
