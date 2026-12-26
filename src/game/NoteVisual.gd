@@ -25,6 +25,7 @@ var track_offset := 0.0       # 悖论模式副轨偏移
 var _judged := false
 var _hold_progress := 0.0
 var _alpha := 1.0
+var _stage_alpha := 1.0      # 谱面 FADE 事件导致的可见度（与命中淡出相乘）
 var _scale_pop := 1.0
 var _pulse := 0.0
 
@@ -95,16 +96,24 @@ func _draw() -> void:
 		return
 	if not _shape_ready:
 		_build_shape()
-	# LANE_X 是屏幕归一化位置，乘以整屏宽度还原
-	var x: float = float(LANE_X[note.lane]) * lane_width * float(Chart.LANES) + track_offset
+	# 车道位置优先取舞台编排结果（非公式化判定线会让车道随谱面移动）
+	var nx: float = _lane_norm_x(note.lane)
+	var x: float = nx * lane_width * float(Chart.LANES) + track_offset
 	var dt := judge_time - _current_song_time()
 	# 音符距判定线的距离（像素）
 	var dist := dt * speed
 	var y := hit_y - dist
+	# REVERSE 事件：音符从判定线另一侧飞来
+	if stage_reverse:
+		y = hit_y + dist
 
 	# 超出屏幕上下则不画
 	if y < -120.0 or y > 1400.0:
 		return
+
+	# FADE 事件：该音符逼近判定点时逐渐虚化（需在完全消失前击中）
+	if stage != null:
+		_stage_alpha = clampf(stage.note_visibility(note.time, note.lane, _current_song_time()), 0.0, 1.0)
 
 	match note.type:
 		Chart.NoteType.HOLD:
@@ -115,12 +124,24 @@ func _draw() -> void:
 			_draw_tap(x, y)
 
 
+func _lane_norm_x(lane: int) -> float:
+	if stage != null and stage_lane_x.size() > lane:
+		return float(stage_lane_x[lane])
+	return float(LANE_X[lane])
+
+
 func _current_song_time() -> float:
 	# 由 GameLayer 每帧写入
 	return NoteVisual.time_source
 
 
 static var time_source := 0.0
+
+## 舞台编排（由 GameScene 每帧写入，供所有音符实例共享）
+static var stage: StageDirector = null
+static var stage_lane_x: Array = []
+## REVERSE 事件：音符从判定线下方朝上飞
+static var stage_reverse := false
 
 
 ## 把缓存的单位形状缩放到目标尺寸
@@ -134,7 +155,7 @@ func _scaled(r: float, center: Vector2) -> PackedVector2Array:
 func _draw_tap(x: float, y: float) -> void:
 	var pulse := 1.0 + sin(_pulse * 6.0) * 0.04
 	var r := lane_width * 0.26 * pulse
-	var a := _alpha
+	var a := _alpha * _stage_alpha
 	var c := Vector2(x, y)
 
 	# 外圈淡墨晕（手绘：不是实心圆，是两圈淡墨弧）
@@ -164,7 +185,7 @@ func _draw_tap(x: float, y: float) -> void:
 
 
 func _draw_hold(x: float, y: float) -> void:
-	var a := _alpha
+	var a := _alpha * _stage_alpha
 	# 身体：从音符位置延伸到判定线（手绘带状，两侧微抖）
 	var body_h := absf(y - hit_y)
 	if body_h > 0.0:
@@ -173,8 +194,10 @@ func _draw_hold(x: float, y: float) -> void:
 		# 竖向带：左右两条抖动的边 + 上下封口
 		var edge_l := InkDraw.line_pts(_rng, Vector2(x - w, top), Vector2(x - w, top + body_h), 1.6, 7)
 		var edge_r := InkDraw.line_pts(_rng, Vector2(x + w, top), Vector2(x + w, top + body_h), 1.6, 7)
+		# 顺时针成环：左边自上而下 + 右边自下而上，否则多边形自交、三角化失败
 		var quad := PackedVector2Array(edge_l)
-		quad.append_array(edge_r)
+		for i in range(edge_r.size() - 1, -1, -1):
+			quad.append(edge_r[i])
 		InkDraw.fill(self, quad, Color(hold_color.r, hold_color.g, hold_color.b, hold_color.a * a))
 		InkDraw.stroke(self, edge_l, Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.55 * a), 2.2)
 		InkDraw.stroke(self, edge_r, Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.55 * a), 2.2)
@@ -191,7 +214,7 @@ func _draw_hold(x: float, y: float) -> void:
 
 
 func _draw_slide(x: float, y: float) -> void:
-	var a := _alpha
+	var a := _alpha * _stage_alpha
 	var r := lane_width * 0.22
 	var c := Vector2(x, y)
 	var body := _scaled(r, c)
