@@ -119,3 +119,15 @@ func output_latency() -> float:
 ## 校准：手动微调时间轴（秒）
 func calibrate(delta_sec: float) -> void:
 	_lead_in = maxf(0.0, _lead_in + delta_sec)
+
+
+## 跳转到指定歌曲时间并冻结时间推进（截图/调试用）
+## 冻结后 song_time 恒为 t，is_finished 恒为 false，画面停在该时刻状态。
+func seek_to(t: float) -> void:
+	if player == null:
+		return
+	player.play()
+	player.seek(maxf(0.0, t + _lead_in))
+	_started = true
+	_running = true
+	_paused_at = t
