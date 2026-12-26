@@ -19,6 +19,28 @@ const LANE_X := [0.16, 0.383, 0.617, 0.84]
 @export var lane_pulse: Array = [0.0, 0.0, 0.0, 0.0]
 @export var combo_pop := 0.0
 
+## ---- 舞台编排（由 StageDirector 每帧写入）----
+## 车道归一化 X（可随判定线编排移动）
+@export var stage_lane_x: Array = LANE_X
+## 判定线纵向偏移（GRAVITY 等事件）
+@export var stage_dy := 0.0
+## 判定线整体缩放（BURST / SCALE 事件）
+@export var stage_scale := 1.0
+## 判定线形态：0 STATIC / 1 SHIFT / 2 WAVE / 3 CONVERGE / 4 DIVERGE
+##               5 SPIRAL / 6 ZIGZAG / 7 SPLIT / 8 MERGE / 9 MIRROR
+@export var stage_shape := 0
+@export var stage_wave_amp := 0.0
+@export var stage_wave_freq := 1.0
+@export var stage_phase := 0.0
+## 判定线分裂程度（SPLIT：中线分成上下两条）
+@export var stage_split := 0.0
+## 判定线透明度缩放（FADE / VANISH 事件；1.0 为完全不透明）
+@export var line_alpha_scale := 1.0
+## 脉冲强度（PULSE / BURST 事件，0..1）
+@export var stage_pulse := 0.0
+## 反转（REVERSE 事件：判定线翻到上方，音符从下方来）
+@export var stage_reverse := false
+
 var _w := 720.0
 var _h := 1280.0
 var _t := 0.0
@@ -60,35 +82,42 @@ func _draw() -> void:
 	if not _built:
 		_build_geometry()
 
-	var y := _h * 0.78
-	var breathe := 1.0 + beat_pulse * 0.045 + resonance * 0.03
+	var y := _h * 0.78 + stage_dy
+	if stage_reverse:
+		y = _h * 0.22 + stage_dy
+	var breathe := (1.0 + beat_pulse * 0.045 + resonance * 0.03) * stage_scale
+	breathe *= 1.0 + stage_pulse * 0.22
 	var lw := 5.0 * breathe
+	# 事件控制的不透明度（FADE / VANISH）；淡出时整体一起虚化
+	var alpha := clampf(line_alpha_scale, 0.0, 1.0)
+	if alpha <= 0.01:
+		return
 
 	# --- 判定线下方的"接收槽"：手绘虚线框 ---
 	_draw_slot(y, breathe)
 
-	# --- 判定线本体：手绘墨线 ---
-	_draw_main_line(y, lw)
+	# --- 判定线本体：手绘墨线（按编排形态逐段位移） ---
+	_draw_main_line(y, lw, alpha)
 
 	# --- 车道闪光（命中时对应车道泛起纸白） ---
 	for i in lane_pulse.size():
 		var p: float = lane_pulse[i]
 		if p <= 0.01:
 			continue
-		var lx: float = LANE_X[i] * _w
+		var lx: float = _stage_lane_px(i)
 		var half := _w / float(Chart.LANES) * 0.40
 		var slot := InkDraw.rect_pts(_rng, Rect2(lx - half, y - 26.0 * breathe, half * 2.0, 52.0 * breathe), 2.0, 3)
 		InkDraw.fill(self, slot, Color(1, 1, 1, 0.22 * p))
 		InkDraw.double_stroke(self, slot, Color(line_color.r, line_color.g, line_color.b, 0.55 * p), 3.0)
 
-	# --- 车道分隔刻度（短竖线，不贯穿） ---
+	# --- 车道分隔刻度（跟随车道位置，形态变形时一起动） ---
 	for i in range(Chart.LANES + 1):
-		var x := _w / float(Chart.LANES) * float(i)
+		var x: float = _stage_edge_px(i)
 		var tick: PackedVector2Array = _lane_ticks[i]
 		var scaled := PackedVector2Array()
 		for p in tick:
 			scaled.append(Vector2(p.x + x, p.y * 40.0 * breathe + y))
-		InkDraw.stroke(self, scaled, Color(line_color.r, line_color.g, line_color.b, 0.42), 2.2)
+		InkDraw.stroke(self, scaled, Color(line_color.r, line_color.g, line_color.b, 0.42 * alpha), 2.2)
 
 	# --- 共鸣充能条（判定线上方细条） ---
 	if resonance > 0.001:
@@ -101,6 +130,14 @@ func _draw() -> void:
 		if resonance >= 0.999:
 			var flash := 0.5 + 0.5 * sin(_t * 18.0)
 			draw_rect(Rect2(cx - 4, cy - 3, cw + 8, 11.0), Color(Palette.GOLD.r, Palette.GOLD.g, Palette.GOLD.b, 0.45 * flash))
+
+	# --- 谱面编排的分裂（SPLIT）：中线分成上下两条 ---
+	if stage_split > 0.01:
+		var soff := 24.0 * stage_split
+		var sc1 := line_color
+		var sc2 := line_color.lerp(Palette.PINK, 0.6)
+		_draw_split_line(y - soff, sc1, lw, stage_split)
+		_draw_split_line(y + soff, sc2, lw, stage_split)
 
 	# --- 悖论模式：上下分裂双线 + 色散 ---
 	if _paradox_blend > 0.01:
@@ -119,14 +156,49 @@ func _draw() -> void:
 				Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.30 * _paradox_blend))
 
 
-func _draw_main_line(y: float, lw: float) -> void:
+## 某车道的屏幕 X（跟随编排）
+func _stage_lane_px(lane: int) -> float:
+	if lane < 0 or lane >= stage_lane_x.size():
+		return _w / float(Chart.LANES) * (float(lane) + 0.5)
+	return float(stage_lane_x[lane]) * _w
+
+
+## 车道边界刻度位置（0..LANES），由车道中心外推
+func _stage_edge_px(edge: int) -> float:
+	var lane_w := _w / float(Chart.LANES)
+	var n := stage_lane_x.size()
+	if n == 0:
+		return lane_w * float(edge)
+	if edge <= 0:
+		return float(stage_lane_x[0]) * _w - lane_w * 0.5
+	if edge >= n:
+		return float(stage_lane_x[n - 1]) * _w + lane_w * 0.5
+	return (float(stage_lane_x[edge - 1]) + float(stage_lane_x[edge])) * _w * 0.5
+
+
+func _draw_main_line(y: float, lw: float, alpha: float = 1.0) -> void:
 	# 主墨线：抖动折线 + 轻微上下双影
+	# 判定线本体按编排形态变形（WAVE / SPIRAL / ZIGZAG 等），而非固定横线
 	var pts := PackedVector2Array()
 	for p in _base_edge:
-		pts.append(Vector2(p.x * (_w / 720.0), p.y + y))
-	InkDraw.double_stroke(self, pts, Color(line_color.r, line_color.g, line_color.b, 0.95), lw, Vector2(2.0, 2.0))
+		var yy := y
+		var nx := p.x * (_w / 720.0)
+		match stage_shape:
+			2:  # WAVE —— 正弦波动
+				yy += sin(nx / _w * float(stage_wave_freq) * TAU + stage_phase
+					+ _t * float(stage_wave_freq) * 1.6) * float(stage_wave_amp) * 46.0
+			5:  # SPIRAL —— 螺旋（两端随时间起伏）
+				yy += sin(_t * 1.6 + nx / _w * TAU * 1.5) * float(stage_wave_amp) * 38.0
+			6:  # ZIGZAG —— 折线（三角波）
+				var seg := _w / 6.0
+				var ph := fmod(nx, seg) / seg
+				yy += (absf(ph * 2.0 - 1.0) - 0.5) * 38.0 * (1.0 if float(stage_wave_amp) > 0.0 else 0.6)
+			_:
+				pass
+		pts.append(Vector2(nx, yy + p.y))
+	InkDraw.double_stroke(self, pts, Color(line_color.r, line_color.g, line_color.b, 0.95 * alpha), lw, Vector2(2.0, 2.0))
 	# 墨色轮廓线压边，线更像"笔触"而不是"色条"
-	InkDraw.stroke(self, pts, Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.55), 2.0)
+	InkDraw.stroke(self, pts, Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.55 * alpha), 2.0)
 
 
 func _draw_slot(y: float, breathe: float) -> void:
