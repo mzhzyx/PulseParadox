@@ -4,6 +4,19 @@
 
 **Copyright © 2026 mzhzyx (GitHub: [mzhzyx](https://github.com/mzhzyx))**
 
+联系：QQ 2807043960 · zyx7263@qq.com
+
+---
+
+## 下载
+
+| 产物 | 说明 |
+|---|---|
+| [PulseParadox-v0.1.1.apk](https://github.com/mzhzyx/PulseParadox/releases) | Android 安装包（arm64-v8a，约 119 MB） |
+| [PulseParadoxChartEditor.exe](https://github.com/mzhzyx/PulseParadoxChartEditor/releases) | 制谱工具（Windows x64，需与同名 `.pck` 同目录） |
+
+最新版本与历史版本见 [Releases](https://github.com/mzhzyx/PulseParadox/releases)。
+
 ---
 
 ## 概述
@@ -69,25 +82,32 @@ PulseParadox/
 godot --path PulseParadox
 ```
 
-### 构建 Android APK
+## 构建 Android APK
 
 ```bash
-godot --headless --path PulseParadox --export-debug "Android" "build/PulseParadox.apk"
+godot --headless --path PulseParadox --export-release "Android" "build/PulseParadox.apk"
 ```
 
-产物：`build/PulseParadox.apk`（包名 `com.mzhzyx.pulseparadox`，arm64-v8a）。
+产物：`build/PulseParadox.apk`（包名 `com.mzhzyx.pulseparadox`，版本 0.1.1，arm64-v8a）。
 
 ---
 
-## 美术资产生成
+## 美术资产
 
-角色立绘、场景、UI 图标由 `tools/GenHandDrawn.gd` 离线生成（Godot 脚本，逐像素绘制）。
-立绘抠图（白底 → 透明 PNG）由 `tools/Cutout.gd` 完成（连通性 flood fill + 梯度屏障 + 羽化）。
+角色立绘由 **AI 生成**（浅色调手绘漫画风提示词），白底原图经
+`tools/Cutout.gd` 抠图为透明 PNG（梯度屏障 + 连通性 flood fill + 墙膨胀 + 羽化，
+专治「白角色 / 白大衣站白背景」）。场景图、UI 图标由 `tools/GenHandDrawn.gd` 离线生成。
 
 ```bash
-godot --headless --path PulseParadox --script res://tools/GenHandDrawn.gd
 godot --headless --path PulseParadox --script res://tools/Cutout.gd
 ```
+
+---
+
+## 制谱工具
+
+独立的 Godot 4.8 项目，源码在 [PulseParadoxChartEditor](https://github.com/mzhzyx/PulseParadoxChartEditor)。
+可视化编排判定线关键帧、四轨音符与演出事件，导出 `.ppz` 谱面包（ZIP），游戏主菜单可直接导入。
 
 ---
 
