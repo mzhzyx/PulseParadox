@@ -55,7 +55,10 @@ func _setup_story() -> void:
 	# 跳到指定分镜
 	for i in node_idx:
 		sp.call("_next_node")
-	sp.call("_show_line", sp.call("_current_line"))
+	# 旁白分镜没有台词，_show_line 会把旁白面板换掉，因此只在有台词时才调用
+	var line: Dictionary = sp.call("_current_line")
+	if not line.is_empty():
+		sp.call("_show_line", line)
 	await get_tree().process_frame
 	print("[story] holder=", holder.get_rect(), " sp=", sp.get_rect(),
 		" bg=", sp.get("_bg_rect").get_rect(),
