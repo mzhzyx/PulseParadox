@@ -12,7 +12,7 @@
 
 | 产物 | 说明 |
 |---|---|
-| [PulseParadox-v0.1.1.apk](https://github.com/mzhzyx/PulseParadox/releases) | Android 安装包（arm64-v8a，约 119 MB） |
+| [PulseParadox-v0.1.2.apk](https://github.com/mzhzyx/PulseParadox/releases/latest) | Android 安装包（arm64-v8a，约 122 MB，发布密钥签名） |
 | [PulseParadoxChartEditor.exe](https://github.com/mzhzyx/PulseParadoxChartEditor/releases) | 制谱工具（Windows x64，需与同名 `.pck` 同目录） |
 
 最新版本与历史版本见 [Releases](https://github.com/mzhzyx/PulseParadox/releases)。
@@ -66,6 +66,41 @@ PulseParadox/
 配合 `stroke` / `fill` / `double_stroke` / `ink_shape` 实现**双线勾勒**的手绘笔触质感。
 抖动形状**只生成一次并缓存**，逐帧复用，避免帧间噪声。
 
+### 判定线编排系统（本作核心机制）
+
+谱面不只是音符流，还有一整层**舞台编排**，由三个类串起来：
+
+```
+ChartLibrary / .ppz 谱面数据
+        │
+        ├── tracks : 判定线关键帧（形态 / 平移 / 间距 / 波形 / 分裂）
+        └── events : 演出事件（渐隐 / 爆闪 / 消失 / 反转 / 重力 / 冻结 / 脉冲 / 缩放）
+                │
+        Chart.gd（保留原始字典，随导入导出完整往返）
+                │
+        StageDirector.gd（运行时求值）
+                │  evaluate(t) → {shape, shift, spread, split, alpha, dy, scale, pulse, reverse, ...}
+                ├── lane_x(lane, t)     车道归一化 X（判定线与音符共用）
+                └── note_visibility(...) FADE 事件下音符可见度
+                │
+        GameScene._update_stage(t)（每帧驱动）
+                ├── JudgeLineVisual  形态变形 / 双线分裂 / 淡出 / 反转 / 纵向偏移
+                └── NoteVisual       音符跟随车道位置，REVERSE 时自下而上
+```
+
+关键点：**判定线与音符共用同一套车道坐标**，所以判定线波动、分裂、镜像时，
+音符会跟着一起动，而不是钉在原地。
+
+求值细节：
+
+- 关键帧之间用 `smoothstep` 插值，移动不突兀；
+- 多轨道时取 `split_amount` 最高的一条作主判定线（SPLIT 时才真正分成两条）；
+- `_events` 对瞬时事件（`duration <= 0`）按 0.6 秒窗口做 ease-out，
+  避免"事件一闪而过看不见效果"。
+
+自动化验证见 `tools/E2EChartTest.tscn`（15 项断言：音符/元信息/tracks/events 往返
+＋ `StageDirector` 在 STATIC / ZIGZAG / BURST / PULSE 各时刻的求值）。
+
 ---
 
 ## 构建
@@ -88,7 +123,7 @@ godot --path PulseParadox
 godot --headless --path PulseParadox --export-release "Android" "build/PulseParadox.apk"
 ```
 
-产物：`build/PulseParadox.apk`（包名 `com.mzhzyx.pulseparadox`，版本 0.1.1，arm64-v8a）。
+产物：`build/PulseParadox.apk`（包名 `com.mzhzyx.pulseparadox`，版本 0.1.2，arm64-v8a）。
 
 ---
 
