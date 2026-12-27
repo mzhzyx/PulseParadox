@@ -10,8 +10,8 @@ extends Node2D
 
 const JUDGE_STYLE := {
 	0: {  # PERFECT
-		"ring": Color(0.741, 0.529, 0.161),
-		"core": Color(1.0, 0.98, 0.92),
+		"ring": Color(0.980, 0.776, 0.322),
+		"core": Color(1.0, 0.97, 0.86),
 		"particles": 16,
 		"speed": 420.0,
 		"size": 1.35,
@@ -19,8 +19,8 @@ const JUDGE_STYLE := {
 		"shock": true,
 	},
 	1: {  # GREAT
-		"ring": Color(0.145, 0.596, 0.729),
-		"core": Color(0.92, 0.98, 1.0),
+		"ring": Color(0.259, 0.839, 0.918),
+		"core": Color(0.86, 0.97, 1.0),
 		"particles": 10,
 		"speed": 320.0,
 		"size": 1.05,
@@ -28,8 +28,8 @@ const JUDGE_STYLE := {
 		"shock": false,
 	},
 	2: {  # GOOD
-		"ring": Color(0.180, 0.588, 0.427),
-		"core": Color(0.90, 1.0, 0.92),
+		"ring": Color(0.353, 0.878, 0.588),
+		"core": Color(0.88, 1.0, 0.93),
 		"particles": 6,
 		"speed": 220.0,
 		"size": 0.8,
@@ -37,8 +37,8 @@ const JUDGE_STYLE := {
 		"shock": false,
 	},
 	3: {  # MISS
-		"ring": Color(0.804, 0.310, 0.353),
-		"core": Color(1.0, 0.88, 0.90),
+		"ring": Color(0.937, 0.376, 0.400),
+		"core": Color(1.0, 0.86, 0.88),
 		"particles": 5,
 		"speed": 120.0,
 		"size": 0.6,

@@ -74,36 +74,60 @@ func _show_difficulty() -> void:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(bg)
 
-	var vb := VBoxContainer.new()
+	var vb := HBoxContainer.new()
 	vb.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	vb.anchor_left = 0.1
-	vb.anchor_right = 0.9
-	vb.offset_top = -200
-	vb.offset_bottom = 200
+	vb.anchor_left = 0.08
+	vb.anchor_right = 0.92
+	vb.anchor_top = 0.5
+	vb.anchor_bottom = 0.5
+	vb.offset_top = -190
+	vb.offset_bottom = 190
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 16)
+	vb.add_theme_constant_override("separation", 40)
 	layer.add_child(vb)
+
+	# 左列：曲目信息
+	var linfo := VBoxContainer.new()
+	linfo.custom_minimum_size = Vector2(460, 0)
+	linfo.alignment = BoxContainer.ALIGNMENT_CENTER
+	linfo.add_theme_constant_override("separation", 10)
+	vb.add_child(linfo)
 
 	var title := Label.new()
 	title.text = chart.data.title
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 40)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title.add_theme_font_size_override("font_size", 38)
 	title.add_theme_color_override("font_color", Palette.INK)
-	vb.add_child(title)
+	linfo.add_child(title)
 
 	var artist := Label.new()
 	artist.text = "原曲作者：%s" % (chart.data.composer if chart.data.composer != "" else chart.data.artist)
-	artist.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	artist.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	artist.add_theme_font_size_override("font_size", 16)
 	artist.add_theme_color_override("font_color", Palette.TEXT_MUTED)
-	vb.add_child(artist)
+	linfo.add_child(artist)
+
+	var meta := Label.new()
+	meta.text = "BPM %.0f   ·   音符 %d   ·   难度等级 %d" % [
+		chart.data.bpm, chart.data.notes.size(), chart.data.difficulty]
+	meta.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	meta.add_theme_font_size_override("font_size", 15)
+	meta.add_theme_color_override("font_color", Palette.TEAL)
+	linfo.add_child(meta)
+
+	# 右列：难度按钮
+	var rdiff := VBoxContainer.new()
+	rdiff.custom_minimum_size = Vector2(360, 0)
+	rdiff.alignment = BoxContainer.ALIGNMENT_CENTER
+	rdiff.add_theme_constant_override("separation", 12)
+	vb.add_child(rdiff)
 
 	var diff_title := Label.new()
 	diff_title.text = "选择难度"
 	diff_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	diff_title.add_theme_font_size_override("font_size", 20)
+	diff_title.add_theme_font_size_override("font_size", 18)
 	diff_title.add_theme_color_override("font_color", Palette.TEAL)
-	vb.add_child(diff_title)
+	rdiff.add_child(diff_title)
 
 	var diffs := [
 		["EASY  简单", 0.82, 0.55],
@@ -113,7 +137,7 @@ func _show_difficulty() -> void:
 	for d in diffs:
 		var b := Button.new()
 		b.text = d[0]
-		b.custom_minimum_size = Vector2(0, 58)
+		b.custom_minimum_size = Vector2(0, 56)
 		b.add_theme_font_size_override("font_size", 20)
 		_style_light_button(b)
 		b.focus_entered.connect(func(): Sfx.play_ui("ui_move"))
@@ -121,7 +145,7 @@ func _show_difficulty() -> void:
 			Sfx.play_ui("ui_confirm")
 			_difficulty = int(d[1] * 100)
 			_start_performance(float(d[1]), float(d[2])))
-		vb.add_child(b)
+		rdiff.add_child(b)
 
 	var back := Button.new()
 	back.text = "返回主菜单"
@@ -131,7 +155,7 @@ func _show_difficulty() -> void:
 	back.pressed.connect(func():
 		Sfx.play_ui("ui_back")
 		get_tree().change_scene_to_file("res://src/ui/Main.tscn"))
-	vb.add_child(back)
+	rdiff.add_child(back)
 
 
 ## 各章节对应的演出背景
@@ -148,11 +172,11 @@ func _chapter_background_key() -> String:
 func _style_light_button(b: Button) -> void:
 	b.add_theme_color_override("font_color", Palette.TEXT)
 	b.add_theme_color_override("font_hover_color", Palette.TEAL)
-	b.add_theme_color_override("font_pressed_color", Palette.PINK)
-	b.add_theme_stylebox_override("normal", Palette.button_style(Color(0.984, 0.969, 0.937, 1.0), Palette.INK))
-	b.add_theme_stylebox_override("hover", Palette.button_style(Palette.PAPER, Palette.TEAL))
-	b.add_theme_stylebox_override("pressed", Palette.button_style(Palette.PAPER_DEEP, Palette.PINK))
-	b.add_theme_stylebox_override("focus", Palette.button_style(Color(1, 1, 1, 0.0), Palette.TEAL))
+	b.add_theme_color_override("font_pressed_color", Palette.PAPER_DEEP)
+	b.add_theme_stylebox_override("normal", Palette.button_style(Palette.CARD, Palette.STROKE))
+	b.add_theme_stylebox_override("hover", Palette.button_style(Palette.PAPER_DEEP, Palette.TEAL))
+	b.add_theme_stylebox_override("pressed", Palette.button_style(Palette.PINK, Palette.PINK))
+	b.add_theme_stylebox_override("focus", Palette.button_style(Color(0, 0, 0, 0), Palette.TEAL))
 
 
 func _start_performance(note_speed: float, sfx_gain: float) -> void:
@@ -175,7 +199,7 @@ func _start_performance(note_speed: float, sfx_gain: float) -> void:
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.modulate = Color(1, 1, 1, 0.75)
+	bg.modulate = Color(0.70, 0.82, 0.95, 0.35)
 	perf.add_child(bg)
 	var scene_bg: String = str(StoryData.BACKGROUNDS.get(_chapter_background_key(), ""))
 	if scene_bg != "" and ResourceLoader.exists(scene_bg):

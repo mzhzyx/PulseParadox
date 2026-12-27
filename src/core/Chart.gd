@@ -30,6 +30,8 @@ class Note:
 	var hold_broken: bool = false
 	## 双轨（悖论模式）标记：0=主轨, 1=副轨
 	var track: int = 0
+	## 音符来向（Phigros 式）：true=从判定线上方落下，false=从下方浮上
+	var above: bool = true
 	## 判定视觉抖动种子
 	var seed: int = 0
 
@@ -106,6 +108,8 @@ func load_from_dict(d: Dictionary) -> bool:
 			float(nd.get("hold", 0.0))
 		)
 		n.track = int(nd.get("track", 0))
+		# Phigros 式来向：默认从上方落下；"above": false 表示从判定线下方浮上
+		n.above = bool(nd.get("above", true))
 		n.seed = hash("%d_%d" % [int(n.time * 1000.0), n.lane])
 		data.notes.append(n)
 
@@ -122,6 +126,8 @@ func to_dict() -> Dictionary:
 			nd["hold"] = snappedf(n.hold_time, 0.0001)
 		if n.track != 0:
 			nd["track"] = n.track
+		if not n.above:
+			nd["above"] = false
 		arr.append(nd)
 	return {
 		"id": data.id, "title": data.title, "artist": data.artist,

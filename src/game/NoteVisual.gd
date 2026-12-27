@@ -17,6 +17,7 @@ var speed := 1.0             # 下落速度倍率
 var scroll_time := 0.0       # 距离判定线的秒数
 var hit_y := 0.0             # 判定线屏幕 Y
 var lane_width := 120.0
+var note_r := 40.0           # 音符基准半径（横屏下不能直接按车道宽算，会过大）
 var visible_time := 1.6       # 提前多久出现
 var color := Palette.TEAL
 var hold_color := Color(Palette.VIOLET.r, Palette.VIOLET.g, Palette.VIOLET.b, 0.45)
@@ -26,6 +27,7 @@ var _judged := false
 var _hold_progress := 0.0
 var _alpha := 1.0
 var _stage_alpha := 1.0      # 谱面 FADE 事件导致的可见度（与命中淡出相乘）
+var _from_below := false     # 本音符从判定线下方浮上（Phigros 式 notesBelow）
 var _scale_pop := 1.0
 var _pulse := 0.0
 
@@ -41,11 +43,16 @@ func configure(n: Chart.Note, jt: float, spd: float, hit_y_pos: float, lw: float
 	speed = spd
 	hit_y = hit_y_pos
 	lane_width = lw
+	# 横屏视口只有 720 高：车道宽（320）直接当尺寸基准会让音符过大、糊成一团。
+	# 取「车道宽」与「屏高」的较小基准，限制在 34..58 像素。
+	note_r = clampf(minf(lw * 0.26, hit_y_pos * 0.075), 34.0, 58.0)
 	_judged = false
 	_hold_progress = 0.0
 	_alpha = 1.0
 	_scale_pop = 1.0
 	_pulse = 0.0
+	# 来向：谱面单独指定优先，否则跟随 REVERSE 事件（stage_reverse 在 _draw 时读取）
+	_from_below = not n.above
 	match n.type:
 		Chart.NoteType.TAP:
 			color = Palette.TEAL
@@ -102,13 +109,12 @@ func _draw() -> void:
 	var dt := judge_time - _current_song_time()
 	# 音符距判定线的距离（像素）
 	var dist := dt * speed
-	var y := hit_y - dist
-	# REVERSE 事件：音符从判定线另一侧飞来
-	if stage_reverse:
-		y = hit_y + dist
+	# 来向决定符号：默认从上方落下；本音符标记 from_below 或 REVERSE 事件时从下方浮上
+	var below := _from_below != stage_reverse
+	var y := hit_y + dist if below else hit_y - dist
 
-	# 超出屏幕上下则不画
-	if y < -120.0 or y > 1400.0:
+	# 超出屏幕上下则不画（横屏：上界 -120，下界 840）
+	if y < -120.0 or y > 900.0:
 		return
 
 	# FADE 事件：该音符逼近判定点时逐渐虚化（需在完全消失前击中）
@@ -154,7 +160,7 @@ func _scaled(r: float, center: Vector2) -> PackedVector2Array:
 
 func _draw_tap(x: float, y: float) -> void:
 	var pulse := 1.0 + sin(_pulse * 6.0) * 0.04
-	var r := lane_width * 0.26 * pulse
+	var r := note_r * pulse
 	var a := _alpha * _stage_alpha
 	var c := Vector2(x, y)
 
@@ -167,9 +173,9 @@ func _draw_tap(x: float, y: float) -> void:
 	InkDraw.ink_shape(self, body, Color(color.r, color.g, color.b, 0.88 * a),
 		Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.88 * a), 3.0)
 
-	# 内芯（纸白）
+	# 内芯（深底）
 	var core := _scaled(r * 0.48, c)
-	InkDraw.fill(self, core, Color(0.984, 0.969, 0.937, 0.94 * a))
+	InkDraw.fill(self, core, Color(Palette.PAPER_DEEP.r, Palette.PAPER_DEEP.g, Palette.PAPER_DEEP.b, 0.92 * a))
 	InkDraw.stroke(self, core, Color(color.r, color.g, color.b, 0.55 * a), 1.6, true)
 
 	if note.type == Chart.NoteType.FLICK:
@@ -190,7 +196,7 @@ func _draw_hold(x: float, y: float) -> void:
 	var body_h := absf(y - hit_y)
 	if body_h > 0.0:
 		var top := minf(y, hit_y)
-		var w := lane_width * 0.13
+		var w := maxf(6.0, note_r * 0.34)
 		# 竖向带：左右两条抖动的边 + 上下封口
 		var edge_l := InkDraw.line_pts(_rng, Vector2(x - w, top), Vector2(x - w, top + body_h), 1.6, 7)
 		var edge_r := InkDraw.line_pts(_rng, Vector2(x + w, top), Vector2(x + w, top + body_h), 1.6, 7)
@@ -202,7 +208,7 @@ func _draw_hold(x: float, y: float) -> void:
 		InkDraw.stroke(self, edge_l, Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.55 * a), 2.2)
 		InkDraw.stroke(self, edge_r, Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.55 * a), 2.2)
 	# 头部
-	var r := lane_width * 0.24
+	var r := note_r * 0.92
 	var c := Vector2(x, y)
 	var halo := _scaled(r * 1.4, c)
 	InkDraw.stroke(self, halo, Color(color.r, color.g, color.b, 0.20 * a), 7.0)
@@ -210,12 +216,12 @@ func _draw_hold(x: float, y: float) -> void:
 	InkDraw.ink_shape(self, body, Color(color.r, color.g, color.b, 0.88 * a),
 		Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.88 * a), 3.0)
 	var core := _scaled(r * 0.46, c)
-	InkDraw.fill(self, core, Color(0.984, 0.969, 0.937, 0.92 * a))
+	InkDraw.fill(self, core, Color(Palette.PAPER_DEEP.r, Palette.PAPER_DEEP.g, Palette.PAPER_DEEP.b, 0.92 * a))
 
 
 func _draw_slide(x: float, y: float) -> void:
 	var a := _alpha * _stage_alpha
-	var r := lane_width * 0.22
+	var r := note_r * 0.85
 	var c := Vector2(x, y)
 	var body := _scaled(r, c)
 	# 墨线勾边 + 淡彩填充
@@ -223,4 +229,4 @@ func _draw_slide(x: float, y: float) -> void:
 		Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.88 * a), 3.0)
 	# 内芯
 	var core := _scaled(r * 0.52, c)
-	InkDraw.fill(self, core, Color(0.984, 0.969, 0.937, 0.92 * a))
+	InkDraw.fill(self, core, Color(Palette.PAPER_DEEP.r, Palette.PAPER_DEEP.g, Palette.PAPER_DEEP.b, 0.92 * a))

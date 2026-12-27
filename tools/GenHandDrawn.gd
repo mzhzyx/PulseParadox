@@ -464,7 +464,14 @@ static func twin_line(ink: Ink, pts: Array, width: float, color: Color,
 
 # ---------------------------------------------------------------- 角色
 
+## 立绘：项目已改用 AI 生成的写实立绘（assets/art/portrait/*.png，
+## 原图备份在 portrait_src_bak/）。此处不再程序化产出，仅保留 _draw_character
+## 供其他工具复用；直接运行本脚本不会覆盖立绘。
 func _chars() -> void:
+	return
+
+
+func _chars_disabled() -> void:
 	var defs := [
 		{
 			"file": "linche", "name": "林澈", "en": "LIN CHE",
@@ -529,10 +536,6 @@ func _chars() -> void:
 	]
 	for d in defs:
 		_gen_char(d)
-		_gen_portrait(d)
-	for d in defs:
-		_gen_char(d)
-		_gen_portrait(d)
 
 
 ## 剧情用立绘：透明背景、去边框、去名牌，只留角色本身
@@ -827,136 +830,215 @@ func _scenes() -> void:
 	_scene_sanctum()
 
 
+# ---------------------------------------------------------------- 场景（横屏 1280×720 深色）
+
+## 深色底：自上而下的暗渐变 + 细微噪点（替代浅色纸面底）
+static func dark_base(ink: Ink, rng: RandomNumberGenerator,
+		top := Color(0.024, 0.031, 0.051),
+		bottom := Color(0.086, 0.098, 0.149)) -> void:
+	for y in range(ink.h):
+		var t := float(y) / maxf(1.0, float(ink.h - 1))
+		var c := top.lerp(bottom, t)
+		var n := rng.randf_range(-0.006, 0.006)
+		for x in range(ink.w):
+			ink.blend(x, y, Color(c.r + n, c.g + n, c.b + n), 1.0)
+
+
+## 辉光点：中心亮、边缘淡的软圆（深色场景的主要光源语言）
+static func glow_dot(ink: Ink, c: Vector2, r: float, color: Color, alpha := 1.0) -> void:
+	if r <= 0.0:
+		return
+	var ri := int(ceil(r))
+	for y in range(maxi(0, int(c.y) - ri), mini(ink.h, int(c.y) + ri + 1)):
+		for x in range(maxi(0, int(c.x) - ri), mini(ink.w, int(c.x) + ri + 1)):
+			var d := Vector2(x + 0.5, y + 0.5).distance_to(c)
+			if d > r:
+				continue
+			ink.blend(x, y, color, pow(1.0 - d / r, 2.2) * alpha)
+
+
 func _scene_city() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1001
-	var W := 720
-	var H := 1280
+	var W := 1280
+	var H := 720
 	var ink := Ink.new(W, H)
-	paper_base(ink, rng)
-	var accent := Color(0.184, 0.659, 0.784)
+	dark_base(ink, rng)
+	var teal := Color(0.259, 0.839, 0.918)
+	var pink := Color(0.949, 0.322, 0.545)
+	var horizon := 460.0
 
-	for layer in range(3):
-		var base_y := 660.0 + layer * 90.0
-		var pts: Array = []
-		var x := -30.0
-		while x < W + 40:
-			var bh := rng.randf_range(120, 300) - layer * 30
-			pts.append(Vector2(x, base_y))
-			pts.append(Vector2(x, base_y - bh))
-			x += rng.randf_range(55, 100)
-		pts.append(Vector2(W + 40, base_y))
-		pts.append(Vector2(W + 40, H))
-		pts.append(Vector2(-30, H))
-		var fill: Color = [Color(0.929, 0.902, 0.847), Color(0.886, 0.855, 0.788), Color(0.827, 0.788, 0.706)][layer]
-		fill_poly(ink, pts, fill)
-		hand_poly(ink, pts, 2.0, INK, rng, 2.0, 0.85 - layer * 0.15)
-	for i in range(55):
-		var wx := rng.randf_range(14, W - 14)
-		var wy := rng.randf_range(400, 840)
-		var ww := rng.randf_range(4, 9)
-		var hh := rng.randf_range(6, 13)
-		fill_poly(ink, [Vector2(wx, wy), Vector2(wx + ww, wy), Vector2(wx + ww, wy + hh), Vector2(wx, wy + hh)],
-			accent, rng.randf_range(0.4, 0.9))
-	for i in range(60):
-		var rx := rng.randf_range(0, W)
-		var ry := rng.randf_range(0, H)
-		var l := rng.randf_range(22, 62)
-		stroke_line(ink, Vector2(rx, ry), Vector2(rx - 13, ry + l), 1.2, INK, 0.16)
-	hand_line(ink, Vector2(-20, 950), Vector2(W + 20, 950), 2.4, INK, rng, 2.0)
-	halftone(ink, 0, 0, W, H, INK, 7.0, 0.85, 0.08)
+	# 三层楼群剪影：越近越暗、越高，形成纵深
+	var layers := [
+		{"y": horizon, "h": [90.0, 200.0], "w": [46.0, 92.0],
+			"fill": Color(0.110, 0.129, 0.188), "lit": false},
+		{"y": horizon + 66.0, "h": [130.0, 290.0], "w": [60.0, 116.0],
+			"fill": Color(0.078, 0.094, 0.145), "lit": true},
+		{"y": horizon + 146.0, "h": [170.0, 350.0], "w": [78.0, 146.0],
+			"fill": Color(0.047, 0.059, 0.094), "lit": true},
+	]
+	for li in range(layers.size()):
+		var L: Dictionary = layers[li]
+		var x := -60.0
+		while x < W + 60.0:
+			var bw: float = rng.randf_range(L["w"][0], L["w"][1])
+			var bh: float = rng.randf_range(L["h"][0], L["h"][1])
+			var base_y: float = L["y"]
+			var pts: Array = [Vector2(x, base_y), Vector2(x, base_y - bh),
+				Vector2(x + bw, base_y - bh), Vector2(x + bw, base_y)]
+			fill_poly(ink, pts, L["fill"])
+			for i in range(pts.size()):
+				stroke_line(ink, pts[i], pts[(i + 1) % pts.size()], 1.2,
+					Color(0.549, 0.596, 0.678), 0.09 + li * 0.04)
+			# 近景层点亮窗户
+			if bool(L["lit"]):
+				var cols := int(maxf(2.0, bw / 20.0))
+				var rows := int(maxf(2.0, bh / 28.0))
+				for r in range(rows):
+					for c2 in range(cols):
+						if rng.randf() < 0.45:
+							continue
+						var wx := x + 9.0 + c2 * (bw - 18.0) / maxf(1.0, float(cols))
+						var wy := base_y - bh + 12.0 + r * (bh - 24.0) / maxf(1.0, float(rows))
+						var cc := teal if rng.randf() < 0.72 else pink
+						glow_dot(ink, Vector2(wx, wy), rng.randf_range(2.5, 5.5), cc,
+							rng.randf_range(0.30, 0.85))
+			x += bw + rng.randf_range(6.0, 26.0)
+
+	# 地平线辉光带
+	for i in range(64):
+		var gy := horizon - 32.0 + float(i)
+		stroke_line(ink, Vector2(0, gy), Vector2(W, gy), 6.0, teal,
+			0.10 * (1.0 - absf(float(i) - 32.0) / 32.0))
+	# 背景扫描细线
+	for i in range(24):
+		var ly := rng.randf_range(0.0, horizon)
+		stroke_line(ink, Vector2(0, ly), Vector2(W, ly), 1.0, teal, 0.045)
 	_save(ink, OUT + "city.png")
 
 
 func _scene_rift() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1002
-	var W := 720
-	var H := 1280
+	var W := 1280
+	var H := 720
 	var ink := Ink.new(W, H)
-	paper_base(ink, rng)
-	var accent := Color(0.608, 0.420, 0.769)
-	var c := Vector2(360, 560)
+	dark_base(ink, rng, Color(0.031, 0.027, 0.055), Color(0.106, 0.086, 0.157))
+	var violet := Color(0.639, 0.545, 0.980)
+	var pink := Color(0.949, 0.322, 0.545)
+	var c := Vector2(640, 360)
 
-	for ring in range(5):
-		var rr := 165.0 + ring * 118.0
+	glow_dot(ink, c, 155.0, violet, 0.26)
+	glow_dot(ink, c, 78.0, Color(0.925, 0.949, 0.980), 0.30)
+
+	# 同心扰动环：裂隙的涟漪
+	for ring in range(6):
+		var rr := 110.0 + ring * 86.0
 		var pts: Array = []
-		for i in range(110):
-			var ang := TAU * i / 110.0
-			var w := sin(ang * 6.0 + ring * 1.4) * 27.0 + sin(ang * 13.0 - ring) * 15.0
-			pts.append(c + Vector2(cos(ang) * (rr + w), sin(ang) * (rr + w) * 0.62))
+		for i in range(150):
+			var ang := TAU * i / 150.0
+			var w := sin(ang * 6.0 + ring * 1.4) * 22.0 + sin(ang * 13.0 - ring) * 12.0
+			pts.append(c + Vector2(cos(ang) * (rr + w), sin(ang) * (rr + w) * 0.56))
+		var col := violet if ring % 2 == 0 else pink
 		for i in range(pts.size()):
-			stroke_line(ink, pts[i], pts[(i + 1) % pts.size()], 2.6 + ring * 0.6,
-				accent, 0.85 - ring * 0.12)
+			stroke_line(ink, pts[i], pts[(i + 1) % pts.size()], 2.2 + ring * 0.4,
+				col, 0.60 - ring * 0.08)
 
-	fill_poly(ink, ellipse_pts(c, 78.0, 78.0, 30), SKIN)
-	stroke_circle(ink, c, 78.0, 3.0, INK)
-	halftone(ink, int(c.x - 78), int(c.y - 78), int(c.x + 78), int(c.y + 78), INK, 5.0, 1.3, 0.32)
-	fill_poly(ink, ellipse_pts(c, 42.0, 42.0, 24), SKIN)
-	stroke_circle(ink, c, 42.0, 3.0, INK)
-
-	for i in range(22):
-		var f := Vector2(rng.randf_range(30, W - 30), rng.randf_range(160, 1050))
-		var sz := rng.randf_range(11, 36)
-		hand_shape(ink, [Vector2(f.x, f.y - sz), Vector2(f.x + sz, f.y), Vector2(f.x, f.y + sz), Vector2(f.x - sz, f.y)],
-			SKIN, INK, 2.0, rng, 2.0, 0.7)
-	halftone(ink, 0, 0, W, H, INK, 7.0, 0.85, 0.07)
+	# 浮空碎片
+	for i in range(30):
+		var ang := rng.randf_range(0.0, TAU)
+		var rad := rng.randf_range(150.0, 620.0)
+		var f := c + Vector2(cos(ang) * rad, sin(ang) * rad * 0.55)
+		var sz := rng.randf_range(7.0, 24.0)
+		var poly: Array = [Vector2(f.x, f.y - sz), Vector2(f.x + sz * 0.7, f.y),
+			Vector2(f.x, f.y + sz), Vector2(f.x - sz * 0.7, f.y)]
+		fill_poly(ink, poly, Color(0.157, 0.141, 0.227), rng.randf_range(0.5, 0.9))
+		for k in range(poly.size()):
+			stroke_line(ink, poly[k], poly[(k + 1) % poly.size()], 1.4, violet,
+				rng.randf_range(0.22, 0.55))
 	_save(ink, OUT + "rift.png")
 
 
 func _scene_lab() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1003
-	var W := 720
-	var H := 1280
+	var W := 1280
+	var H := 720
 	var ink := Ink.new(W, H)
-	paper_base(ink, rng)
-	var accent := Color(0.353, 0.498, 0.710)
+	dark_base(ink, rng, Color(0.020, 0.027, 0.043), Color(0.075, 0.090, 0.133))
+	var accent := Color(0.353, 0.647, 0.925)
+	var vp := Vector2(640, 320)
 
-	for i in range(9):
-		var t := float(i) / 8.0
-		stroke_line(ink, Vector2(360, 540), Vector2(lerpf(-140, W + 140, t), H), 1.4, INK, 0.22)
-	for i in range(5):
-		var px := 74.0 + i * 143.0
-		var pw := 88.0
-		var pts: Array = [Vector2(px, 950), Vector2(px, 606), Vector2(px + pw, 606), Vector2(px + pw, 950)]
-		fill_poly(ink, pts, Color(0.894, 0.863, 0.796))
-		hand_poly(ink, pts, 2.4, INK, rng, 1.8, 0.9 - i * 0.05)
-		fill_poly(ink, ellipse_pts(Vector2(px + pw * 0.5, 640), 17.0, 17.0, 14), accent, 0.5)
-		stroke_circle(ink, Vector2(px + pw * 0.5, 640), 17.0, 2.2, INK)
-	stroke_circle(ink, Vector2(360, 466), 155.0, 3.0, INK)
-	stroke_circle(ink, Vector2(360, 466), 100.0, 2.2, INK)
+	# 透视网格（实验室纵深）
+	for i in range(13):
+		var t := float(i) / 12.0
+		stroke_line(ink, vp, Vector2(lerpf(-200, W + 200, t), H + 60), 1.2, accent, 0.15)
+	for i in range(7):
+		var ly := vp.y + pow(float(i) / 6.0, 1.8) * (H + 120.0 - vp.y)
+		stroke_line(ink, Vector2(-40, ly), Vector2(W + 40, ly), 1.2, accent, 0.13)
+
+	# 中央环形装置
+	for ring in range(3):
+		var rr := 90.0 + ring * 60.0
+		var pts: Array = []
+		for i in range(90):
+			var ang := TAU * i / 90.0
+			pts.append(vp + Vector2(cos(ang) * rr, sin(ang) * rr * 0.9))
+		for i in range(pts.size()):
+			stroke_line(ink, pts[i], pts[(i + 1) % pts.size()], 2.4, accent,
+				0.40 - ring * 0.08)
+	glow_dot(ink, vp, 66.0, accent, 0.22)
+
+	# 前景培养舱
 	for i in range(6):
-		var a := Vector2(rng.randf_range(70, 650), 950)
-		var b := a + Vector2(rng.randf_range(-90, 90), -rng.randf_range(40, 180))
-		hand_line(ink, a, b, rng.randf_range(2.5, 5.0), INK, rng, 4.0, 6, 0.75)
-	halftone(ink, 0, 0, W, H, INK, 7.0, 0.85, 0.08)
+		var px := 70.0 + i * 212.0
+		var pw := 116.0
+		var pts2: Array = [Vector2(px, 692), Vector2(px, 430),
+			Vector2(px + pw, 430), Vector2(px + pw, 692)]
+		fill_poly(ink, pts2, Color(0.055, 0.071, 0.110), 0.85)
+		for k in range(pts2.size()):
+			stroke_line(ink, pts2[k], pts2[(k + 1) % pts2.size()], 2.0, accent, 0.28)
+		glow_dot(ink, Vector2(px + pw * 0.5, 464), 15.0, accent, 0.42)
+		for b in range(5):
+			glow_dot(ink, Vector2(rng.randf_range(px + 18.0, px + pw - 18.0),
+				rng.randf_range(505.0, 665.0)), rng.randf_range(2.0, 4.0), accent, 0.20)
 	_save(ink, OUT + "lab.png")
 
 
 func _scene_sanctum() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1004
-	var W := 720
-	var H := 1280
+	var W := 1280
+	var H := 720
 	var ink := Ink.new(W, H)
-	paper_base(ink, rng)
-	var accent := Color(0.788, 0.580, 0.212)
+	dark_base(ink, rng, Color(0.043, 0.035, 0.020), Color(0.125, 0.102, 0.055))
+	var gold := Color(0.980, 0.776, 0.322)
+	var c := Vector2(640, 400)
 
-	for ring in range(6):
+	glow_dot(ink, c, 190.0, gold, 0.18)
+
+	# 螺旋环
+	for ring in range(7):
 		var pts: Array = []
-		for i in range(120):
-			var t := float(i) / 120.0
-			var ang := t * TAU * 2.0 + ring * 0.6
-			var rr := 120.0 + t * 460.0
-			pts.append(Vector2(360 + cos(ang) * rr, 470 + sin(ang) * rr * 0.55))
+		for i in range(140):
+			var t := float(i) / 140.0
+			var ang := t * TAU * 2.0 + ring * 0.55
+			var rr := 90.0 + t * 430.0 + ring * 8.0
+			pts.append(Vector2(c.x + cos(ang) * rr, c.y + sin(ang) * rr * 0.52))
 		for i in range(pts.size()):
-			stroke_line(ink, pts[i], pts[(i + 1) % pts.size()], 2.2, accent, 0.75 - ring * 0.08)
-	var fork: Array = [Vector2(336, 512), Vector2(336, 375), Vector2(360, 350), Vector2(384, 375), Vector2(384, 512)]
+			if i + 1 >= pts.size():
+				continue
+			stroke_line(ink, pts[i], pts[i + 1], 2.0, gold, 0.48 - ring * 0.05)
+
+	# 中央音叉（世界观核心符号）
+	var fork: Array = [Vector2(612, 470), Vector2(612, 320), Vector2(640, 292),
+		Vector2(668, 320), Vector2(668, 470)]
 	for i in range(fork.size() - 1):
-		hand_line(ink, fork[i], fork[i + 1], 6.0, INK, rng, 1.2, 5)
-	hand_line(ink, Vector2(-20, 872), Vector2(W + 20, 872), 2.0, INK, rng, 2.0, 6, 0.5)
-	halftone(ink, 0, 0, W, H, INK, 7.0, 0.85, 0.08)
+		stroke_line(ink, fork[i], fork[i + 1], 5.0, Color(0.925, 0.949, 0.980), 0.85)
+	glow_dot(ink, Vector2(640, 330), 26.0, gold, 0.32)
+
+	# 地面光带
+	stroke_line(ink, Vector2(-20, 640), Vector2(W + 20, 636), 2.0, gold, 0.32)
 	_save(ink, OUT + "sanctum.png")
 
 

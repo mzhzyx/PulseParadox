@@ -4,7 +4,7 @@ extends Control
 ##
 ## 性能：全部用 _draw() 矢量绘制，避免纹理。用 draw_polyline 画波形环。
 ##
-## 视觉：手绘墨线风格 —— 网格、环、粒子均为抖动折线，非完美几何。
+## 视觉：深色底 + 发光矢量 —— 网格、环、粒子均为抖动折线，非完美几何。
 
 var _phase := 0.0
 var _t := 0.0
@@ -12,7 +12,7 @@ var _resonance := 0.0
 var _rings: Array = []
 var _particles: Array = []
 var _rng := RandomNumberGenerator.new()
-var _size := Vector2(720, 1280)
+var _size := Vector2(1280, 720)   # 横屏默认；实际随视口尺寸自适应
 
 ## 手绘几何缓存
 var _grid_v: Array = []      # 竖线折线
@@ -87,10 +87,10 @@ func _draw() -> void:
 	var cy := _size.y * 0.42
 	var base_r := minf(_size.x, _size.y) * 0.22
 
-	# 纸面底
+	# 深色底
 	draw_rect(Rect2(Vector2.ZERO, _size), Palette.PAPER)
 
-	# 背景层：深层网格（手绘淡墨线，随相位平移）
+	# 背景层：深层网格（冷光淡线，随相位平移）
 	_draw_grid()
 
 	# 共鸣环（3 层）
@@ -168,7 +168,7 @@ func _draw_particles() -> void:
 
 
 func _draw_scanlines() -> void:
-	# 纸面横纹（浅色主题用淡墨线代替黑扫描线）
+	# 深色横纹（极淡冷光线，模拟 CRT 扫描）
 	var a := 0.030
 	var y := 0.0
 	while y < _size.y:

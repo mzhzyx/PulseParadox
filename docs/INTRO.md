@@ -12,7 +12,8 @@
 
 **核心体验**
 
-- **手绘漫画风 × 浅色纸面** —— 角色立绘、场景、UI 全部手绘线稿质感，配合漫画分镜 + 人物对话叙事
+- **横屏深色霓虹 UI × 浅色角色立绘** —— 近黑蓝底 + 冷光青主色；唯独角色立绘保持浅色手绘线稿，边线做淡、下半身自然渐隐
+- **无框漫画分镜叙事** —— 对话不用对话框，手写体（马善政楷书）径直叠在立绘上
 - **非公式化判定线** —— 判定线会移动、旋转、分裂、镜像、收拢散开，而非固定横线；每章机制编排对应剧情节奏
 - **四轨音符系统** —— TAP / HOLD / SLIDE / FLICK，判定窗口精准到 ±45ms
 - **共鸣值与悖论模式** —— 连击累积至满触发双轨分裂，进入高阶双线演奏区间
@@ -32,7 +33,8 @@ You play as a **Tuner** — someone who can *hear* the buried voices of the Reso
 
 **Key Features**
 
-- **Hand-drawn manga art × light paper theme** — characters, scenes, and UI all in hand-inked line-art style, with comic-panel dialogue storytelling
+- **Landscape dark-neon UI × light character art** — near-black blue base with cool-cyan accents; only the character portraits stay light hand-inked line art, with softened edges and a natural fade-out toward the bottom
+- **Frameless manga-panel storytelling** — no dialogue boxes; handwritten calligraphy type sits directly over the portraits
 - **Non-formulaic judgment lines** — lines shift, rotate, split, mirror, converge and diverge instead of staying a fixed horizontal bar; each chapter's mechanics mirror its story arc
 - **4-lane note system** — TAP / HOLD / SLIDE / FLICK, with judgment windows as tight as ±45ms
 - **Resonance gauge & Paradox Mode** — filling the combo gauge triggers a dual-lane split, unlocking advanced two-hand play

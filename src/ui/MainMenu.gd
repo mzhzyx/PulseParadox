@@ -62,7 +62,7 @@ func _ready() -> void:
 
 
 func _build() -> void:
-	# 纸面底
+	# 深色底
 	var base := ColorRect.new()
 	base.color = Palette.PAPER
 	base.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -75,40 +75,30 @@ func _build() -> void:
 	_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bg.modulate = Color(1, 1, 1, 0.13)
+	_bg.modulate = Color(0.55, 0.70, 0.85, 0.16)
 	add_child(_bg)
 
 	var cover_path := "res://assets/art/hd/city.png"
 	if ResourceLoader.exists(cover_path):
 		_bg.texture = ResourceLoader.load(cover_path)
 
-	# 顶部标题区
+	# 顶部标题区（横屏：左对齐，紧凑）
 	var title_box := VBoxContainer.new()
 	title_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	title_box.anchor_left = 0.06
-	title_box.anchor_right = 0.94
-	title_box.offset_top = 40
-	title_box.offset_bottom = 270
-	title_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	title_box.add_theme_constant_override("separation", 4)
+	title_box.anchor_left = 0.045
+	title_box.anchor_right = 0.52
+	title_box.offset_top = 16
+	title_box.offset_bottom = 132
+	title_box.alignment = BoxContainer.ALIGNMENT_BEGIN
+	title_box.add_theme_constant_override("separation", 2)
 	title_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(title_box)
 
-	# 标题横幅（手绘波纹带）
-	var banner_path := "res://assets/art/hd/logo.png"
-	if ResourceLoader.exists(banner_path):
-		var banner := TextureRect.new()
-		banner.texture = ResourceLoader.load(banner_path)
-		banner.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		banner.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		banner.custom_minimum_size = Vector2(0, 120)
-		banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		title_box.add_child(banner)
-
+	# 标题不再使用浅色纸面装饰框（logo.png 是纸底插画，深色主题下无意义）
 	_logo = Label.new()
 	_logo.text = "PULSE  PARADOX"
-	_logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_logo.add_theme_font_size_override("font_size", 54)
+	_logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_logo.add_theme_font_size_override("font_size", 40)
 	_logo.add_theme_color_override("font_color", Palette.INK)
 	_logo.add_theme_color_override("font_shadow_color", Color(Palette.TEAL.r, Palette.TEAL.g, Palette.TEAL.b, 0.55))
 	_logo.add_theme_constant_override("shadow_offset_x", 0)
@@ -118,40 +108,42 @@ func _build() -> void:
 
 	_subtitle = Label.new()
 	_subtitle.text = "脉 搏 悖 论   ·   RESONANCE  LAYER"
-	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_subtitle.add_theme_font_size_override("font_size", 19)
+	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_subtitle.add_theme_font_size_override("font_size", 15)
 	_subtitle.add_theme_color_override("font_color", Palette.TEAL)
 	title_box.add_child(_subtitle)
 
-	# 左侧章节列表
+	# 左栏：章节列表（横屏纵向可滚动）
 	_chapter_list = VBoxContainer.new()
 	_chapter_list.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_chapter_list.anchor_left = 0.06
-	_chapter_list.anchor_right = 0.56
-	_chapter_list.offset_top = 280
-	_chapter_list.offset_bottom = 980
-	_chapter_list.add_theme_constant_override("separation", 10)
+	_chapter_list.anchor_left = 0.045
+	_chapter_list.anchor_right = 0.47
+	_chapter_list.anchor_top = 0.0
+	_chapter_list.anchor_bottom = 1.0
+	_chapter_list.offset_top = 146
+	_chapter_list.offset_bottom = -96
+	_chapter_list.add_theme_constant_override("separation", 8)
 	add_child(_chapter_list)
 
-	# 右侧角色展示面板
+	# 右栏：角色 / 曲目展示面板
 	_panel = PanelContainer.new()
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_panel.anchor_left = 0.60
-	_panel.anchor_right = 0.94
+	_panel.anchor_left = 0.51
+	_panel.anchor_right = 0.955
 	_panel.anchor_top = 0.0
 	_panel.anchor_bottom = 1.0
-	_panel.offset_top = 300
-	_panel.offset_bottom = -180
+	_panel.offset_top = 146
+	_panel.offset_bottom = -96
 	_panel.clip_contents = true
 	_panel.add_theme_stylebox_override("panel", _tech_panel_style())
 	add_child(_panel)
 
 	var pv := VBoxContainer.new()
-	pv.add_theme_constant_override("separation", 8)
+	pv.add_theme_constant_override("separation", 6)
 	_panel.add_child(pv)
 
 	_char_sprite = TextureRect.new()
-	_char_sprite.custom_minimum_size = Vector2(0, 420)
+	_char_sprite.custom_minimum_size = Vector2(0, 180)
 	_char_sprite.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_char_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_char_sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -159,7 +151,7 @@ func _build() -> void:
 
 	_char_name = Label.new()
 	_char_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_char_name.add_theme_font_size_override("font_size", 26)
+	_char_name.add_theme_font_size_override("font_size", 22)
 	pv.add_child(_char_name)
 
 	_char_composer = Label.new()
@@ -171,20 +163,20 @@ func _build() -> void:
 
 	_char_desc = Label.new()
 	_char_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_char_desc.add_theme_font_size_override("font_size", 15)
+	_char_desc.add_theme_font_size_override("font_size", 14)
 	_char_desc.add_theme_color_override("font_color", Palette.TEXT)
-	_char_desc.add_theme_constant_override("line_spacing", 4)
+	_char_desc.add_theme_constant_override("line_spacing", 3)
 	pv.add_child(_char_desc)
 
-	# 底部按钮行
+	# 底部按钮行（右下角，避让左栏列表）
 	var bottom := HBoxContainer.new()
-	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.anchor_left = 0.06
-	bottom.anchor_right = 0.94
-	bottom.offset_top = -140
-	bottom.offset_bottom = -70
-	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
-	bottom.add_theme_constant_override("separation", 20)
+	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	bottom.anchor_left = 0.51
+	bottom.anchor_right = 0.955
+	bottom.offset_top = -86
+	bottom.offset_bottom = -30
+	bottom.alignment = BoxContainer.ALIGNMENT_END
+	bottom.add_theme_constant_override("separation", 14)
 	add_child(bottom)
 
 	_mk_button(bottom, "▶  开始游戏", _on_start)
@@ -192,12 +184,12 @@ func _build() -> void:
 	_mk_button(bottom, "退出", func(): get_tree().quit(), "res://assets/ui/icons/exit.png")
 
 	_status_label = Label.new()
-	_status_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_status_label.anchor_left = 0.06
-	_status_label.anchor_right = 0.94
-	_status_label.offset_top = -60
-	_status_label.offset_bottom = -32
-	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_status_label.anchor_left = 0.045
+	_status_label.anchor_right = 0.47
+	_status_label.offset_top = -82
+	_status_label.offset_bottom = -58
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_status_label.add_theme_font_size_override("font_size", 13)
 	_status_label.add_theme_color_override("font_color", Palette.TEXT_MUTED)
 	add_child(_status_label)
@@ -207,11 +199,11 @@ func _build() -> void:
 	copyright.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	copyright.anchor_left = 0.02
 	copyright.anchor_right = 0.98
-	copyright.offset_top = -26
-	copyright.offset_bottom = -6
+	copyright.offset_top = -24
+	copyright.offset_bottom = -4
 	copyright.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	copyright.add_theme_font_size_override("font_size", 10)
-	copyright.add_theme_color_override("font_color", Color(0.55, 0.57, 0.62, 0.85))
+	copyright.add_theme_color_override("font_color", Color(0.549, 0.596, 0.678, 0.85))
 	copyright.text = "Copyright © 2026 mzhzyx · github.com/mzhzyx · QQ 2807043960 · zyx7263@qq.com"
 	copyright.clip_text = true
 	copyright.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -220,38 +212,38 @@ func _build() -> void:
 
 func _tech_panel_style() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.984, 0.969, 0.937, 0.93)
-	sb.border_color = Palette.INK
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(6)
+	sb.bg_color = Palette.CARD_ALPHA
+	sb.border_color = Palette.STROKE
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(10)
 	sb.content_margin_left = 16
 	sb.content_margin_right = 16
 	sb.content_margin_top = 14
 	sb.content_margin_bottom = 14
-	sb.shadow_color = Color(0.169, 0.184, 0.243, 0.16)
-	sb.shadow_size = 6
-	sb.shadow_offset = Vector2(2, 3)
+	sb.shadow_color = Color(0, 0, 0, 0.55)
+	sb.shadow_size = 8
+	sb.shadow_offset = Vector2(0, 4)
 	return sb
 
 
 func _mk_button(parent: Control, text: String, cb: Callable, icon_path: String = "") -> void:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(170, 52)
-	b.add_theme_font_size_override("font_size", 19)
+	b.custom_minimum_size = Vector2(150, 50)
+	b.add_theme_font_size_override("font_size", 18)
 	b.add_theme_color_override("font_color", Palette.TEXT)
 	b.add_theme_color_override("font_hover_color", Palette.TEAL)
-	b.add_theme_color_override("font_pressed_color", Palette.PINK)
-	b.add_theme_stylebox_override("normal", Palette.button_style(Color(0.984, 0.969, 0.937, 0.95), Palette.INK))
-	b.add_theme_stylebox_override("hover", Palette.button_style(Color(0.949, 0.929, 0.886, 1.0), Palette.TEAL))
-	b.add_theme_stylebox_override("pressed", Palette.button_style(Color(0.910, 0.886, 0.839, 1.0), Palette.PINK))
-	b.add_theme_stylebox_override("focus", Palette.button_style(Color(1, 1, 1, 0.0), Palette.TEAL))
+	b.add_theme_color_override("font_pressed_color", Palette.PAPER_DEEP)
+	b.add_theme_stylebox_override("normal", Palette.button_style(Palette.CARD, Palette.STROKE))
+	b.add_theme_stylebox_override("hover", Palette.button_style(Palette.PAPER_DEEP, Palette.TEAL))
+	b.add_theme_stylebox_override("pressed", Palette.button_style(Palette.PINK, Palette.PINK))
+	b.add_theme_stylebox_override("focus", Palette.button_style(Color(0, 0, 0, 0), Palette.TEAL))
 	b.pressed.connect(cb)
 	b.focus_entered.connect(func(): Sfx.play_ui("ui_move"))
 	if icon_path != "" and ResourceLoader.exists(icon_path):
 		b.icon = ResourceLoader.load(icon_path)
 		b.expand_icon = true
-		b.add_theme_constant_override("icon_max_width", 26)
+		b.add_theme_constant_override("icon_max_width", 24)
 	parent.add_child(b)
 
 
@@ -271,16 +263,16 @@ func _make_chapter_row(ch: Dictionary, unlocked: bool) -> Control:
 	var b := Button.new()
 	# 曲名/作者完整信息放 tooltip，卡片内只放章节名与难度，避免窄卡片反复截断
 	b.tooltip_text = "本关曲目：%s — %s" % [song, composer]
-	b.custom_minimum_size = Vector2(0, 86)
+	b.custom_minimum_size = Vector2(0, 68)
 	b.disabled = not unlocked
 	b.flat = false
 	b.add_theme_stylebox_override("normal",
-		_chapter_style(Palette.CARD_ALPHA if unlocked else Color(0.949, 0.929, 0.886, 0.7),
-			Palette.INK if unlocked else Color(0.6, 0.62, 0.66)))
-	b.add_theme_stylebox_override("hover", _chapter_style(Palette.CARD_ALPHA, Palette.TEAL))
-	b.add_theme_stylebox_override("pressed", _chapter_style(Palette.PAPER, Palette.PINK))
+		_chapter_style(Palette.CARD_ALPHA if unlocked else Color(0.086, 0.098, 0.141, 0.45),
+			Palette.STROKE if unlocked else Color(0.549, 0.596, 0.678, 0.30)))
+	b.add_theme_stylebox_override("hover", _chapter_style(Palette.PAPER_DEEP, Palette.TEAL))
+	b.add_theme_stylebox_override("pressed", _chapter_style(Palette.PINK, Palette.PINK))
 	b.add_theme_stylebox_override("disabled",
-		_chapter_style(Color(0.949, 0.929, 0.886, 0.7), Color(0.6, 0.62, 0.66)))
+		_chapter_style(Color(0.086, 0.098, 0.141, 0.45), Color(0.549, 0.596, 0.678, 0.30)))
 	b.focus_entered.connect(func(): Sfx.play_ui("ui_move"))
 	b.pressed.connect(func(): _on_chapter_pressed(ch))
 
@@ -301,9 +293,9 @@ func _make_chapter_row(ch: Dictionary, unlocked: bool) -> Control:
 
 	var num := Label.new()
 	num.text = ch["num"]
-	num.add_theme_font_size_override("font_size", 32)
+	num.add_theme_font_size_override("font_size", 28)
 	num.add_theme_color_override("font_color", Color.from_string(ch["color"], Palette.INK))
-	num.custom_minimum_size = Vector2(56, 0)
+	num.custom_minimum_size = Vector2(48, 0)
 	num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hb.add_child(num)
 
@@ -314,33 +306,32 @@ func _make_chapter_row(ch: Dictionary, unlocked: bool) -> Control:
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(vb)
 
-	# 卡片可用宽度约 160px，"中文 + 英文"挤一行必然被截断，
-	# 拆成中文一行、英文一行；数字编号已独立成列，不再重复
+	# 卡片可用宽度已到约 520px，中英文可並排；编号已独立成列，不再重复
 	var title := Label.new()
 	title.text = ch["title"]
-	title.add_theme_font_size_override("font_size", 17)
-	title.add_theme_color_override("font_color", Palette.TEXT if unlocked else Color(0.55, 0.58, 0.62))
+	title.add_theme_font_size_override("font_size", 19)
+	title.add_theme_color_override("font_color", Palette.TEXT if unlocked else Color(0.549, 0.596, 0.678))
 	title.clip_text = true
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	vb.add_child(title)
 
 	var title_en := Label.new()
 	title_en.text = ch["title_en"]
-	title_en.add_theme_font_size_override("font_size", 11)
+	title_en.add_theme_font_size_override("font_size", 12)
 	title_en.add_theme_color_override("font_color",
-		Palette.INK_SOFT if unlocked else Color(0.62, 0.64, 0.68))
+		Palette.INK_SOFT if unlocked else Color(0.549, 0.596, 0.678, 0.7))
 	title_en.clip_text = true
 	title_en.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	vb.add_child(title_en)
 
 	# 曲名/作者在右下角角色信息卡里已有完整展示，此处只留难度，避免重复被截断
 	var meta := Label.new()
-	var diff: int = ch["difficulty"]
+	var diff: int = int(ch["difficulty"])
 	var stars := ""
 	for i in range(13):
 		stars += "◆" if i < diff else "◇"
 	meta.text = "难度 %s" % stars
-	meta.add_theme_font_size_override("font_size", 10)
+	meta.add_theme_font_size_override("font_size", 11)
 	meta.add_theme_color_override("font_color", Palette.TEXT_MUTED)
 	meta.clip_text = true
 	meta.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -353,7 +344,7 @@ func _make_chapter_row(ch: Dictionary, unlocked: bool) -> Control:
 		lock.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		lock.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		lock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		lock.modulate = Color(0.55, 0.5, 0.52, 0.9)
+		lock.modulate = Color(0.549, 0.596, 0.678, 0.9)
 		lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hb.add_child(lock)
 
@@ -371,7 +362,7 @@ func _chapter_style(bg: Color, border: Color) -> StyleBoxFlat:
 	sb.bg_color = bg
 	sb.border_color = border
 	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(4)
+	sb.set_corner_radius_all(8)
 	sb.content_margin_left = 10
 	sb.content_margin_right = 10
 	sb.content_margin_top = 6

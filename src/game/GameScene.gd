@@ -8,8 +8,11 @@ extends Control
 ##  - 判定线在音符到达前会随节拍呼吸，给玩家预备感。
 
 const LANE_X := [0.16, 0.383, 0.617, 0.84]
-const BASE_SPEED := 620.0      # 像素/秒（note_speed=1.0）
-
+## 横屏 1280×720：判定线放在屏幕 3/4 处（Phigros 习惯），上方留出下落空间
+const JUDGE_Y_RATIO := 0.74
+## 反转（REVERSE）时判定线翻到 1/4 处，音符自下而上
+const JUDGE_Y_RATIO_REV := 0.26
+const BASE_SPEED := 560.0      # 像素/秒（note_speed=1.0）；横屏高度更小，速度下调
 var note_layer: Node2D
 var fx_layer: Node2D
 var judge_line: JudgeLineVisual
@@ -27,7 +30,7 @@ var _pool: Array[NoteVisual] = []
 var _fx_pool: Array[HitEffect] = []
 
 var _lane_rects: Array[Rect2] = []
-var _screen_size := Vector2(720, 1280)
+var _screen_size := Vector2(1280, 720)
 
 ## 背景
 var _bg_phase := 0.0
@@ -117,7 +120,8 @@ func _update_stage(t: float) -> void:
 	NoteVisual.stage_reverse = bool(ev["reverse"])
 
 	# 反转时判定线移到上半屏，音符改为自下而上
-	var line_y := _screen_size.y * (0.22 if bool(ev["reverse"]) else 0.78) + float(ev["line_dy"])
+	var line_y := _screen_size.y * (JUDGE_Y_RATIO_REV if bool(ev["reverse"]) else JUDGE_Y_RATIO) \
+		+ float(ev["line_dy"])
 	for v in _visuals:
 		if is_instance_valid(v):
 			v.hit_y = line_y
@@ -125,11 +129,12 @@ func _update_stage(t: float) -> void:
 
 func _spawn_notes() -> void:
 	var lane_w := _screen_size.x / float(Chart.LANES)
+	var base_y := _screen_size.y * JUDGE_Y_RATIO
 	for n in chart.data.notes:
 		var v := NoteVisual.new()
 		note_layer.add_child(v)
 		v.configure(n, n.time, BASE_SPEED * float(GameState.settings["note_speed"]),
-			_screen_size.y * 0.78, lane_w)
+			base_y, lane_w)
 		_visuals.append(v)
 
 
@@ -329,7 +334,7 @@ func _on_note_judged(note: Chart.Note, j: int) -> void:
 	if NoteVisual.stage_lane_x.size() > note.lane:
 		lx = float(NoteVisual.stage_lane_x[note.lane])
 	var x: float = lx * _screen_size.x
-	var y := _screen_size.y * (0.22 if NoteVisual.stage_reverse else 0.78)
+	var y := _screen_size.y * (JUDGE_Y_RATIO_REV if NoteVisual.stage_reverse else JUDGE_Y_RATIO)
 	_spawn_effect(x, y, j)
 
 	# 判定文字
@@ -416,7 +421,7 @@ func _draw() -> void:
 		var fsize := 64 if p.get("big", false) else 48
 		var origin: Vector2 = p["pos"] + Vector2(-60, rise)
 		draw_string_outline(font, origin, txt, HORIZONTAL_ALIGNMENT_CENTER, 120, fsize, 6,
-			Color(0.984, 0.969, 0.937, alpha * 0.9))
+			Color(Palette.PAPER_DEEP.r, Palette.PAPER_DEEP.g, Palette.PAPER_DEEP.b, alpha * 0.9))
 		draw_string(font, origin, txt, HORIZONTAL_ALIGNMENT_CENTER, 120, fsize, col)
 
 
@@ -427,4 +432,5 @@ func _finish() -> void:
 	var rank := GameState.compute_rank(GameState.current_score, acc, GameState.max_combo)
 	GameState.record_chapter_result(chart.data.story_chapter, GameState.current_score, rank)
 	if hud.has_method("show_result"):
-		hud.show_result(GameState.current_score, rank, acc, GameState.max_combo)
+		hud.show_result(GameState.current_score, rank, acc, GameState.max_combo,
+			chart.data.story_chapter)

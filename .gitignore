@@ -28,6 +28,7 @@ Thumbs.db
 # 中间产物：手绘立绘备份、AI 立绘原图、布局探针
 assets/art/_portrait_handdrawn_bak/
 assets/art/portrait_src/
+assets/art/portrait/portrait_src_bak/
 tools/ProbeAnchor.gd
 tools/ProbeLayout2.gd
 tools/ProbeLayout2.tscn

@@ -33,10 +33,10 @@ const JUDGE_SCORE := {
 }
 
 const JUDGE_COLOR := {
-	Judgement.PERFECT: Color(0.741, 0.529, 0.161),
-	Judgement.GREAT: Color(0.145, 0.596, 0.729),
-	Judgement.GOOD: Color(0.180, 0.588, 0.427),
-	Judgement.MISS: Color(0.804, 0.310, 0.353),
+	Judgement.PERFECT: Color(0.980, 0.776, 0.322),   # 金
+	Judgement.GREAT: Color(0.259, 0.839, 0.918),     # 青
+	Judgement.GOOD: Color(0.353, 0.878, 0.588),      # 绿
+	Judgement.MISS: Color(0.937, 0.376, 0.400),      # 红
 }
 
 var settings := {
@@ -67,6 +67,10 @@ var paradox_mode := false
 var song_length := 0.0
 var chart_title := ""
 var chart_artist := ""
+## 本局判定计数（Phigros 式结算页需要逐项统计）
+var judge_counts := {0: 0, 1: 0, 2: 0, 3: 0}
+## 本局是否曾断连（用于 FULL COMBO 判定）
+var had_break := false
 
 var _rng := RandomNumberGenerator.new()
 
@@ -185,9 +189,11 @@ func record_chapter_result(chapter_id: String, score: int, rank: String) -> void
 ## 由判定层调用
 func report_judgement(j: int, note_type: int) -> void:
 	var label: String = JUDGE_LABEL[j]
+	judge_counts[j] = int(judge_counts.get(j, 0)) + 1
 	match j:
 		Judgement.MISS:
 			current_combo = 0
+			had_break = true
 			current_resonance = maxf(0.0, current_resonance - 0.05)
 		_:
 			current_combo += 1
@@ -215,6 +221,20 @@ func reset_session() -> void:
 	max_combo = 0
 	current_resonance = 0.0
 	paradox_mode = false
+	judge_counts = {0: 0, 1: 0, 2: 0, 3: 0}
+	had_break = false
+
+
+## FULL COMBO / ALL PERFECT 判定（Phigros 式标记）
+func combo_flags() -> Dictionary:
+	var perfect: int = int(judge_counts.get(0, 0))
+	var miss: int = int(judge_counts.get(3, 0))
+	var bad := 0  # 本作为 4 档判定，无独立 BAD
+	return {
+		"full_combo": not had_break and miss == 0,
+		"all_perfect": perfect > 0 and miss == 0 and int(judge_counts.get(1, 0)) == 0
+			and int(judge_counts.get(2, 0)) == 0,
+	}
 
 
 ## 依据分数与准度给出评级

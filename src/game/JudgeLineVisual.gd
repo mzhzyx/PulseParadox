@@ -43,10 +43,14 @@ const LANE_X := [0.16, 0.383, 0.617, 0.84]
 ## 冻结（FREEZE 事件：判定线停止呼吸/波动，视觉上"僵住"）
 @export var stage_frozen := false
 
-var _w := 720.0
-var _h := 1280.0
+var _w := 1280.0
+var _h := 720.0
 var _t := 0.0
 var _paradox_blend := 0.0
+
+## 判定线基准高度比例（与 GameScene.JUDGE_Y_RATIO 保持一致）
+const JUDGE_Y_RATIO := 0.74
+const JUDGE_Y_RATIO_REV := 0.26
 
 ## 手绘几何缓存（种子固定，逐帧复用，避免雪花屏）
 var _rng := RandomNumberGenerator.new()
@@ -84,9 +88,9 @@ func _draw() -> void:
 	if not _built:
 		_build_geometry()
 
-	var y := _h * 0.78 + stage_dy
+	var y := _h * JUDGE_Y_RATIO + stage_dy
 	if stage_reverse:
-		y = _h * 0.22 + stage_dy
+		y = _h * JUDGE_Y_RATIO_REV + stage_dy
 	var breathe := (1.0 + beat_pulse * 0.045 + resonance * 0.03) * stage_scale
 	# FREEZE：停止呼吸与波动，判定线僵住
 	if stage_frozen:
