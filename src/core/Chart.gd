@@ -52,6 +52,7 @@ class Note:
 class ChartData:
 	var id: String = ""
 	var title: String = ""
+	var title_cn: String = ""
 	var artist: String = ""
 	var composer: String = ""     # 原曲作者（用于版权标注）
 	var license: String = ""
@@ -65,6 +66,8 @@ class ChartData:
 	var bgm_gain_db: float = 0.0
 	var story_chapter: String = ""
 	var notes_count: int = 0
+	## 一章多曲：曲目在本章中的槽位（0 = 主线曲，其余为附加曲）
+	var slot: int = 0
 	## 判定线编排（原始字典，运行时由 StageDirector 求值驱动）
 	var tracks: Array = []
 	## 演出事件（原始字典）
@@ -84,6 +87,7 @@ func load_from_dict(d: Dictionary) -> bool:
 	data = ChartData.new()
 	data.id = d.get("id", "")
 	data.title = d.get("title", "Untitled")
+	data.title_cn = d.get("title_cn", "")
 	data.artist = d.get("artist", "")
 	data.composer = d.get("composer", d.get("artist", ""))
 	data.license = d.get("license", "")
@@ -95,6 +99,7 @@ func load_from_dict(d: Dictionary) -> bool:
 	data.preview_start = float(d.get("preview_start", 0.0))
 	data.story_chapter = d.get("chapter", "")
 	data.bgm_gain_db = float(d.get("bgm_gain_db", 0.0))
+	data.slot = int(d.get("slot", 0))
 	# 判定线编排与演出事件：原样保留，运行时由 StageDirector 求值
 	data.tracks = d.get("tracks", [])
 	data.events = d.get("events", [])
@@ -130,11 +135,13 @@ func to_dict() -> Dictionary:
 			nd["above"] = false
 		arr.append(nd)
 	return {
-		"id": data.id, "title": data.title, "artist": data.artist,
+		"id": data.id, "title": data.title, "title_cn": data.title_cn,
+		"artist": data.artist,
 		"composer": data.composer, "license": data.license,
 		"bpm": data.bpm, "offset": data.offset, "difficulty": data.difficulty,
 		"character": data.character, "audio": data.audio_path,
 		"preview_start": data.preview_start, "chapter": data.story_chapter,
+		"slot": data.slot,
 		"bgm_gain_db": data.bgm_gain_db, "notes": arr,
 		"tracks": data.tracks, "events": data.events,
 	}

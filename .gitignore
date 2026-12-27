@@ -14,6 +14,9 @@ export_credentials.cfg
 # 截图与临时调试文件
 shot_*.png
 shot_*.png.import
+emu_*.png
+emu_*.png.import
+*.miora
 tools/*.txt
 tools/*.bak
 
@@ -29,7 +32,12 @@ Thumbs.db
 assets/art/_portrait_handdrawn_bak/
 assets/art/portrait_src/
 assets/art/portrait/portrait_src_bak/
+assets/art/portrait/portrait_bak_v2/
 tools/ProbeAnchor.gd
 tools/ProbeLayout2.gd
 tools/ProbeLayout2.tscn
 tools/ProbeColors.gd
+
+# 模拟器运行日志与配置备份（仅留脚本，日志不入库）
+tools/android/*.txt
+tools/android/bak/

@@ -42,6 +42,10 @@ func _ready() -> void:
 		_setup_story()
 	elif _mode == "result":
 		_setup_result()
+	elif _mode == "chapter":
+		_setup_chapter()
+	elif _mode == "songs":
+		_setup_songs()
 	else:
 		_setup_ui()
 
@@ -128,6 +132,50 @@ func _setup_ui() -> void:
 		get_tree().quit(1)
 		return
 	_vp.add_child(scn.instantiate())
+
+
+## 章节选择页：<模式> chapter <输出名> [选中下标] [帧数]
+func _setup_chapter() -> void:
+	_out = "res://%s.png" % (str(_args[1]) if _args.size() >= 2 else "shot_chapter")
+	var sel := int(_args[2]) if _args.size() >= 3 else 1
+	_target = int(_args[3]) if _args.size() >= 4 else 60
+
+	var scn: PackedScene = load("res://src/ui/Main.tscn")
+	var menu: Node = scn.instantiate()
+	_vp.add_child(menu)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	# 先到章节页，再选到指定章节（让轮播动画跑到位）
+	menu.call("_show_screen", 1)          # Screen.CHAPTER
+	menu.call("_select", sel)
+	menu.call("_animate_carousel")
+	# 等动画（0.42s）结束再截图
+	for i in range(40):
+		await get_tree().process_frame
+
+
+## 选曲页：<模式> songs <章节> <输出名> [帧数]
+## 直接构造 ChapterFlow 并跳到选曲层（跳过剧情播放）
+func _setup_songs() -> void:
+	var chapter_id := str(_args[1]) if _args.size() >= 2 else "ch1"
+	_out = "res://%s.png" % (str(_args[2]) if _args.size() >= 3 else "shot_songs")
+	_target = int(_args[3]) if _args.size() >= 4 else 60
+
+	var holder := Control.new()
+	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_vp.add_child(holder)
+
+	var chart := Chart.new()
+	chart.load_from_dict(ChartLibrary.chapter_chart(chapter_id))
+
+	var flow: Node = (load("res://src/ui/ChapterFlow.gd") as GDScript).new()
+	flow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	holder.add_child(flow)
+	await get_tree().process_frame
+	flow.call("start", chapter_id, chart)
+	await get_tree().process_frame
+	# 直接跳到选曲层（剧情层只是设置了可见性，不会阻塞）
+	flow.call("_show_song_select")
 
 
 func _setup_game() -> void:

@@ -430,7 +430,9 @@ func _finish() -> void:
 		clock.stop()
 	var acc := judge.accuracy() if judge else 1.0
 	var rank := GameState.compute_rank(GameState.current_score, acc, GameState.max_combo)
-	GameState.record_chapter_result(chart.data.story_chapter, GameState.current_score, rank)
+	# 一章多曲：单曲成绩 + 章节汇总双写，解锁下一首
+	GameState.record_song_result(chart.data.id, chart.data.story_chapter,
+		GameState.current_score, rank)
 	if hud.has_method("show_result"):
 		hud.show_result(GameState.current_score, rank, acc, GameState.max_combo,
 			chart.data.story_chapter)

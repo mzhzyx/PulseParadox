@@ -9,19 +9,18 @@ var flow: ChapterFlow
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var chapter_id: String = GameState.settings.get("last_chapter", "ch0")
+	var chapter_id: String = str(GameState.settings.get("last_chapter", "ch0"))
 
+	# 一章多曲：优先按上次选用曲目定位；无记录则取该章 slot 0
 	var chart := Chart.new()
-	var found := false
-	for c in ChartLibrary.all_charts():
-		if str(c.get("chapter", "")) == chapter_id:
-			chart.load_from_dict(c)
-			found = true
-			break
-	if not found:
-		# 回退到序章
+	var song_id: String = str(GameState.settings.get("last_song", ""))
+	var d: Dictionary = ChartLibrary.song_chart(song_id) if song_id != "" else {}
+	if d.is_empty() or str(d.get("chapter", "")) != chapter_id:
+		d = ChartLibrary.chapter_chart(chapter_id)
+	if d.is_empty():
 		chapter_id = "ch0"
-		chart.load_from_dict(ChartLibrary.all_charts()[0])
+		d = ChartLibrary.chapter_chart("ch0")
+	chart.load_from_dict(d)
 
 	flow = ChapterFlow.new()
 	flow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

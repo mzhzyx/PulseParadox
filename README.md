@@ -12,10 +12,14 @@
 
 | 产物 | 说明 |
 |---|---|
-| [PulseParadox-v0.1.3.apk](https://github.com/mzhzyx/PulseParadox/releases/latest) | Android 安装包（arm64-v8a，约 122 MB，发布密钥签名） |
+| [PulseParadox-v0.2.0.apk](https://github.com/mzhzyx/PulseParadox/releases/latest) | Android 安装包（arm64-v8a + x86_64 双架构，约 157 MB，发布密钥签名） |
 | [PulseParadoxChartEditor.exe](https://github.com/mzhzyx/PulseParadoxChartEditor/releases) | 制谱工具（Windows x64，需与同名 `.pck` 同目录） |
 
 最新版本与历史版本见 [Releases](https://github.com/mzhzyx/PulseParadox/releases)。
+
+> **v0.2.0**：章节结构升级为 Phigros 式「一章多曲」——第一章含 3 首曲目，
+>  每章 slot 0 为主线曲（随章节解锁），slot N 需通关同章 slot N-1；
+>  新增单曲独立成绩与解锁链。APK 补出 x86_64 架构，便于在 Android 模拟器上直接验证。
 
 ---
 
@@ -40,12 +44,15 @@
 | 系统 | 说明 |
 |---|---|
 | 视口 | 横屏 1280×720（`handheld/orientation=0`），`canvas_items` 拉伸 + `expand` 适配 |
+| 章节结构 | **一章多曲**：每章含多首曲目，slot 0 为主线曲（随章节解锁），slot N 需通关同章 slot N-1 |
+| 选曲页 | 斜切曲目卡横排（曲绘背景 + SLOT 徽标 + 难度 chip + 单曲成绩 / 锁定遮罩），整排居中 |
 | 音符 | TAP / HOLD / SLIDE / FLICK 四种，4 轨 |
 | 音符来向 | `above` 字段决定从判定线上方下落还是下方上浮（Phigros 习惯） |
 | 判定窗口 | PERFECT ±45ms · GREAT ±90ms · GOOD ±135ms |
 | 判定线形态 | STATIC / SHIFT / WAVE / CONVERGE / DIVERGE / SPIRAL / ZIGZAG / SPLIT / MERGE / MIRROR |
 | 演出事件 | FADE / BURST / VANISH / REVERSE / GRAVITY / FREEZE / PULSE / SCALE |
 | 共鸣值 | 连击累积至 1.0 触发悖论模式（双轨分裂） |
+| 成绩 | 章节汇总最高分 + **单曲独立成绩**（`song_progress`：best_score / best_rank / cleared） |
 | 结算页 | 评级 / 分数 / ACC / Max Combo / 逐档判定计数 / FC·AP 标记 / NEW BEST 对比 |
 
 ---
@@ -128,7 +135,29 @@ godot --path PulseParadox
 godot --headless --path PulseParadox --export-release "Android" "build/PulseParadox.apk"
 ```
 
-产物：`build/PulseParadox.apk`（包名 `com.mzhzyx.pulseparadox`，版本 0.1.3，arm64-v8a）。
+产物：`build/PulseParadox.apk`（包名 `com.mzhzyx.pulseparadox`，版本 0.2.0，arm64-v8a + x86_64）。
+
+### 在 Android 模拟器上验证（可选）
+
+`tools/android/run_avd.py` 负责创建 / 启动一台**降配** x86_64 AVD（RAM 1024MB · 2 核 · 1280×720 · swiftshader 软渲染），
+刻意适配低配开发机；AVD 数据落在 `E:\AndroidSDK\avd`，不占用系统盘。
+
+```bash
+python tools/android/run_avd.py --create     # 首次创建（会按上表降配 config.ini）
+python tools/android/run_avd.py --start      # 启动并等待 boot（约 2 分钟）
+adb install -r build/PulseParadox.apk
+adb shell monkey -p com.mzhzyx.pulseparadox -c android.intent.category.LAUNCHER 1
+python tools/android/run_avd.py --shot shot_emu.png   # 截取模拟器画面
+python tools/android/run_avd.py --stop
+```
+
+> 依赖：`E:\AndroidSDK`（platform-tools + emulator + `system-images;android-34;google_apis;x86_64` + 便携 JDK 17），
+>  可先跑 `tools/android/bootstrap_sdk.py` 一次性装好。
+>
+> 两个易踩点：
+>  * 启动 Activity 是 `com.godot.game.GodotAppLauncher`（**不是** `GodotApp`，写错会抛 Binder 异常）；
+>  * 首次启动会弹系统「Viewing full screen」提示挡住画面，
+>    执行 `adb shell settings put secure immersive_mode_confirmations confirmed` 可永久消除。
 
 ---
 

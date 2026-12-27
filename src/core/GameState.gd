@@ -47,13 +47,23 @@ var settings := {
 	"character": "linche",
 	"fullscreen": false,
 	"imported_chart_path": "",
+	# 会话定位（非偏好项，但复用同一存储，便于跨场景传递）
+	"last_chapter": "ch0",
+	"last_song": "",
+	"last_slot": 0,
+	"story_only": false,
+	# 各章节剧情是否已读（"ch1": true）
+	"story_read": {},
+	# 上次游玩难度档（0/1/2 → 简单/普通/困难）
+	"diff_tier": 1,
 }
 
 ## 玩家进度
 var progress := {
 	"unlocked_chapters": ["ch0"],
 	"chapter_progress": {},      # chapter_id -> {best_score, best_rank, played}
-	"unlocked_songs": [],
+	"song_progress": {},         # song_id -> {best_score, best_rank, played, cleared}
+	"unlocked_songs": [],        # 显式解锁的曲目 id（正常流程靠前置通关自动解锁）
 	"story_seen": [],            # 已读剧情节点
 	"resonance_total": 0,
 }
@@ -182,6 +192,52 @@ func record_chapter_result(chapter_id: String, score: int, rank: String) -> void
 	progress["chapter_progress"][chapter_id] = cp
 	progress["resonance_total"] = progress.get("resonance_total", 0) + maxi(0, score / 100)
 	save_progress()
+
+
+## 单曲成绩记录（一章多曲的核心：每首歌各自记分、各自解锁）
+func record_song_result(song_id: String, chapter_id: String, score: int, rank: String) -> void:
+	if song_id == "":
+		return
+	var sp: Dictionary = progress.get("song_progress", {}).get(song_id, {})
+	var best: int = int(sp.get("best_score", 0))
+	sp["best_score"] = maxi(best, score)
+	sp["best_rank"] = rank
+	sp["played"] = int(sp.get("played", 0)) + 1
+	sp["cleared"] = true
+	sp["chapter"] = chapter_id
+	if not progress.has("song_progress"):
+		progress["song_progress"] = {}
+	progress["song_progress"][song_id] = sp
+	progress["resonance_total"] = int(progress.get("resonance_total", 0)) + maxi(0, score / 100)
+	# 章节汇总：该章全部曲目中最高分
+	var cp: Dictionary = progress["chapter_progress"].get(chapter_id, {})
+	if score > int(cp.get("best_score", 0)):
+		var chapter_best := 0
+		for k in progress["song_progress"].keys():
+			var e: Dictionary = progress["song_progress"][k]
+			if str(e.get("chapter", "")) == chapter_id:
+				chapter_best = maxi(chapter_best, int(e.get("best_score", 0)))
+		cp["best_score"] = maxi(chapter_best, score)
+		cp["best_rank"] = rank
+	cp["played"] = int(cp.get("played", 0)) + 1
+	progress["chapter_progress"][chapter_id] = cp
+	save_progress()
+
+
+## 曲目是否已解锁：slot 0 跟随章节；slot N 需同章 slot N-1 已通关
+func song_unlocked(chapter_id: String, song_id: String, slot: int) -> bool:
+	if slot <= 0:
+		return chapter_id in progress.get("unlocked_chapters", ["ch0"])
+	if song_id in progress.get("unlocked_songs", []):
+		return true
+	var sp: Dictionary = progress.get("song_progress", {}).get(song_id, {})
+	if int(sp.get("played", 0)) > 0:
+		return true
+	var req := ChartLibrary.song_unlock_requires(chapter_id, slot)
+	if req != "":
+		var rp: Dictionary = progress.get("song_progress", {}).get(req, {})
+		return int(rp.get("played", 0)) > 0
+	return false
 
 
 # ---------------------------------------------------------------- 判定反馈
