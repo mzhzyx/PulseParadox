@@ -1,6 +1,6 @@
 # Pulse Paradox / 脉搏悖论
 
-> 一款设定在「共鸣层」世界观下的 Android 音游 —— 手绘漫画风 × 浅色纸面 × 非公式化动态判定线。
+> 一款设定在「共鸣层」世界观下的 Android 音游 —— **横屏 1280×720 · 深色霓虹 UI · 浅色角色立绘 · 非公式化动态判定线**。
 
 **Copyright © 2026 mzhzyx (GitHub: [mzhzyx](https://github.com/mzhzyx))**
 
@@ -12,7 +12,7 @@
 
 | 产物 | 说明 |
 |---|---|
-| [PulseParadox-v0.1.2.apk](https://github.com/mzhzyx/PulseParadox/releases/latest) | Android 安装包（arm64-v8a，约 122 MB，发布密钥签名） |
+| [PulseParadox-v0.1.3.apk](https://github.com/mzhzyx/PulseParadox/releases/latest) | Android 安装包（arm64-v8a，约 122 MB，发布密钥签名） |
 | [PulseParadoxChartEditor.exe](https://github.com/mzhzyx/PulseParadoxChartEditor/releases) | 制谱工具（Windows x64，需与同名 `.pck` 同目录） |
 
 最新版本与历史版本见 [Releases](https://github.com/mzhzyx/PulseParadox/releases)。
@@ -26,10 +26,12 @@
 
 核心体验：
 
-- **手绘漫画风美术** — 角色立绘、场景、UI 全部为手绘线稿质感，浅色纸面主题
+- **横屏音游** — 视口 1280×720，判定线置于屏幕 3/4 处，音符从判定线**两侧**来（上方下落 / 下方上浮）
+- **深色霓虹 UI** — 近黑蓝底 + 冷光青主色 + 洋红点缀；**唯独角色立绘保持浅色**，形成明暗对照
+- **手绘漫画风立绘** — 角色边线做淡（细+宽双半径羽化），下半身自然渐隐"没画完"，留白给台词与场景
 - **非公式化判定线** — 判定线会移动、消失、分裂、旋转、镜像，而非固定横线
 - **共鸣值与悖论模式** — 连击累积触发双轨分裂，进入高密度谱面区间
-- **漫画分镜剧情** — 以分镜 + 人物对话推进，章节化叙事
+- **无框漫画分镜剧情** — 对话**不用对话框**，手写体径直叠在立绘上，以分镜推进叙事
 
 ---
 
@@ -37,11 +39,14 @@
 
 | 系统 | 说明 |
 |---|---|
+| 视口 | 横屏 1280×720（`handheld/orientation=0`），`canvas_items` 拉伸 + `expand` 适配 |
 | 音符 | TAP / HOLD / SLIDE / FLICK 四种，4 轨 |
+| 音符来向 | `above` 字段决定从判定线上方下落还是下方上浮（Phigros 习惯） |
 | 判定窗口 | PERFECT ±45ms · GREAT ±90ms · GOOD ±135ms |
 | 判定线形态 | STATIC / SHIFT / WAVE / CONVERGE / DIVERGE / SPIRAL / ZIGZAG / SPLIT / MERGE / MIRROR |
 | 演出事件 | FADE / BURST / VANISH / REVERSE / GRAVITY / FREEZE / PULSE / SCALE |
 | 共鸣值 | 连击累积至 1.0 触发悖论模式（双轨分裂） |
+| 结算页 | 评级 / 分数 / ACC / Max Combo / 逐档判定计数 / FC·AP 标记 / NEW BEST 对比 |
 
 ---
 
@@ -123,7 +128,7 @@ godot --path PulseParadox
 godot --headless --path PulseParadox --export-release "Android" "build/PulseParadox.apk"
 ```
 
-产物：`build/PulseParadox.apk`（包名 `com.mzhzyx.pulseparadox`，版本 0.1.2，arm64-v8a）。
+产物：`build/PulseParadox.apk`（包名 `com.mzhzyx.pulseparadox`，版本 0.1.3，arm64-v8a）。
 
 ---
 
@@ -136,6 +141,35 @@ godot --headless --path PulseParadox --export-release "Android" "build/PulsePara
 ```bash
 godot --headless --path PulseParadox --script res://tools/Cutout.gd
 ```
+
+### 资源处理流水线
+
+深色主题确定后，美术资源需要一整套后处理，统一走 `tools/build_art.sh`：
+
+```bash
+bash tools/build_art.sh
+```
+
+| 步骤 | 脚本 | 作用 |
+|---|---|---|
+| 1 | `tools/GenHandDrawn.gd` | 程序化生成场景背景（1280×720 深色霓虹：city / rift / lab / sanctum）与 UI 图标 |
+| 2 | `tools/darken_ui_assets.py` | 图标由「浅底深图案」反相为「透明底提亮图案」，适配深色主题 |
+| 3 | `tools/soften_portraits.py` | 立绘淡边（细 1.2px + 宽 7px 双半径羽化取混合）+ 下半身 ease-in 渐隐；只改 alpha 不改 RGB，保住浅色 |
+
+> `GenHandDrawn._chars()` 已改为直接返回，**不再程序化生成立绘** —— 避免重跑流水线时把 AI 立绘覆盖成矢量图。
+> 立绘原图同时备份在 `assets/art/portrait/portrait_src_bak/`，`soften_portraits.py` 幂等，始终从备份读原图。
+
+### 手写体字体
+
+剧情台词使用 **Ma Shan Zheng（马善政楷书）**（Google Fonts，**OFL 1.1，开源可商用**）。
+
+原始字体 5.59 MB，经子集化降到 696 KB：
+
+```bash
+python tools/make_handwriting_font.py
+```
+
+字符集从 `src/story/StoryData.gd` 全部台词 + 所有 `.gd` 字符串字面量 + UI 常用字收集（约 1074 字）。
 
 ---
 
