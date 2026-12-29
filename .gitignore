@@ -21,6 +21,7 @@ tools/*.txt
 tools/*.bak
 
 # 编辑器 / 系统
+.workbuddy/
 .vscode/
 .idea/
 *.swp
@@ -41,3 +42,5 @@ tools/ProbeColors.gd
 # 模拟器运行日志与配置备份（仅留脚本，日志不入库）
 tools/android/*.txt
 tools/android/bak/
+tools/android/shots/
+tools/android/__pycache__/

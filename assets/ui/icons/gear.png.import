@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://clmwxvhe7ynnu"
-path="res://.godot/imported/gear.png-4aa4718099f076f2f0926e870f29c2f2.ctex"
+path.s3tc="res://.godot/imported/gear.png-4aa4718099f076f2f0926e870f29c2f2.s3tc.ctex"
+path.etc2="res://.godot/imported/gear.png-4aa4718099f076f2f0926e870f29c2f2.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/ui/icons/gear.png"
-dest_files=["res://.godot/imported/gear.png-4aa4718099f076f2f0926e870f29c2f2.ctex"]
+dest_files=["res://.godot/imported/gear.png-4aa4718099f076f2f0926e870f29c2f2.s3tc.ctex", "res://.godot/imported/gear.png-4aa4718099f076f2f0926e870f29c2f2.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

@@ -43,6 +43,17 @@ const LANE_X := [0.16, 0.383, 0.617, 0.84]
 ## 冻结（FREEZE 事件：判定线停止呼吸/波动，视觉上"僵住"）
 @export var stage_frozen := false
 
+## ---- 节拍驱动（v0.3 新增：判定线随节拍轻微平移与旋转）----
+## 值域 0..1，由 GameScene 按 beat_phase 写入，命中拍点时冲高再衰减。
+## 平移与旋转都用同一个脉冲的两种映射，但方向/相位略作错开，
+## 避免"整体像被拧了一下"的僵硬感。
+@export var beat_shift := 0.0    # 纵向平移脉冲
+@export var beat_rot := 0.0      # 旋转脉冲
+
+## 平移最大位移（像素）与最大旋转角（弧度）
+const BEAT_SHIFT_MAX := 13.0
+const BEAT_ROT_MAX := 0.024      # ≈1.4°
+
 var _w := 1280.0
 var _h := 720.0
 var _t := 0.0
@@ -101,6 +112,20 @@ func _draw() -> void:
 	var alpha := clampf(line_alpha_scale, 0.0, 1.0)
 	if alpha <= 0.01:
 		return
+
+	# --- 节拍驱动：整条判定线随鼓点轻微平移 + 绕自身中心旋转 ---
+	# 用 draw_set_transform_matrix，框内所有绘制（槽/刻度/共鸣条/分裂线）一起动，
+	# 旋转中心取判定线中点，两端便像跷跷板起伏，而非整条飘走。
+	# 幅度刻意很小（13px / 1.4°）：判定容错窗口 ±0.135s ≈ ±75px，
+	# 这点位移不会影响手感，纯属视觉。
+	if beat_shift > 0.001 or beat_rot > 0.001:
+		var pivot := Vector2(_w * 0.5, y)
+		var ang := beat_rot * BEAT_ROT_MAX
+		var dy := beat_shift * BEAT_SHIFT_MAX
+		var pre := Transform2D(0.0, Vector2(-pivot.x, -pivot.y))
+		var rot := Transform2D(ang, Vector2.ZERO)
+		var post := Transform2D(0.0, pivot + Vector2(0.0, dy))
+		draw_set_transform_matrix(post * rot * pre)
 
 	# --- 判定线下方的"接收槽"：手绘虚线框 ---
 	_draw_slot(y, breathe)

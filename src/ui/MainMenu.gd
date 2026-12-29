@@ -6,9 +6,11 @@ extends Control
 ## 的设计语言：近黑底 + 透视网格 + 旋转环 + 空心巨字 + 斜切几何 + 圆环导航。
 ##
 ## 两屏结构（对齐参考的 screen-home / screen-chapters）：
-##   HOME    左玩家卡（青左色条 + 斜切）→ 中间标语 → 右侧立绘 + 标题 → 右下圆环导航（大号 PLAY）
-##   CHAPTER 横排斜切大卡片（选中放大提亮、未选中压暗）+ 背景空心巨字
-##           + 底部详情区（斜体巨字标题 / 描述 / meta / 难度 chip / 开始通关按钮）
+##   HOME     左上玩家卡（RKS / 排名分 / 共鸣值）→ 中间标语 → 右侧原创立绘 + 旋转几何光环
+##            → 左下「上次游玩」快捷继续卡 → 右下圆形图标导航（章节 / 游戏 / 剧情 / 收藏 / 设置）
+##            → 底部 TIPS 滚动条 + 全屏按钮
+##   CHAPTER  斜切平行四边形封面轮播卡片（点击 / 鼠标滚轮 / 触屏滑动 / 方向键四种切换）
+##            + 背景空心巨字 + 底部详情区；锁定章节（零界核心）点击即可解锁体验
 ##
 ## 说明：所有斜切都经 tools/PrismProbe.gd 实测可用（StyleBoxFlat.skew 真斜切；
 ## 图片用 PrismUI.skew_cover_image 的着色器反向采样填满斜切框）。
@@ -56,7 +58,7 @@ const CHAPTERS := [
 	},
 ]
 
-enum Screen { HOME, CHAPTER }
+enum Screen { HOME, CHAPTER, FAVORITES }
 
 var _screen := Screen.HOME
 var _sel := 0
@@ -73,6 +75,17 @@ var _home_ava: TextureRect
 var _home_giant: Label
 var _home_chapter_line: Label
 var _home_progress: Control
+var _home_halo: Control                      # 立绘背后旋转几何光环
+var _rks_label: Label                       # 玩家卡 RKS
+var _rank_label_home: Label                 # 玩家卡排名分
+var _res_label: Label                       # 共鸣值
+var _clear_label: Label                     # 已通关
+var _last_card: Control                     # 上次游玩快捷继续卡
+var _tips_label: Label                      # 底部 TIPS 滚动条
+var _fullscreen_btn: Button
+var _fav_root: Control                      # 收藏页（复用选曲面板）
+var _tips_i := 0
+var _tips_t := 0.0
 
 # 章节页部件
 var _cards_layer: Control
@@ -87,10 +100,14 @@ var _detail_num: Label
 var _detail_tier: Label
 var _detail_tier_chip: PanelContainer
 var _start_btn: Button
-var _tip_label: Label
+var _tag_label: Label
 var _stat_labels: Dictionary = {}
 ## 轮播补间句柄：重复调用先杀掉旧的
 var _car_tween: Tween
+## 章节页触屏/滚轮拖动状态
+var _chap_drag_x := 0.0
+var _chap_dragged := false
+var _chap_on := false     # 章节页是否可见（决定是否吃输入）
 
 
 func _ready() -> void:
@@ -98,9 +115,37 @@ func _ready() -> void:
 	_build_common()
 	_build_home()
 	_build_chapters()
+	_build_favorites()
 	_refresh_all()
 	_show_screen(Screen.HOME)
 	Music.play_music("res://assets/music/menu_bgm.ogg")
+	_debug_autoplay()
+
+
+## 调试直跳：仅当 user://debug_autoplay.json 存在时生效。
+## 正式包不携带该文件，因此对玩家永不触发；主要用于内存/性能剖析时
+## 跳过 UI 点击，直达指定曲目与难度的游玩画面。
+func _debug_autoplay() -> void:
+	# 仅 debug 构建 + 文件存在时生效；正式包永不触发（不依赖文件是否被投放）
+	if not OS.is_debug_build():
+		return
+	var j: Dictionary = GameState.debug_cfg
+	if j.is_empty():
+		return
+	var sid := str(j.get("song", ""))
+	if sid == "":
+		return
+	var d: Dictionary = ChartLibrary.song_chart(sid)
+	if d.is_empty():
+		return
+	GameState.set_setting("last_chapter", str(d.get("chapter", "ch0")))
+	GameState.set_setting("last_song", sid)
+	GameState.set_diff_pref(sid, int(j.get("tier", 1)))
+	GameState.set_setting("skip_story", true)
+	GameState.set_setting("story_only", false)
+	GameState.set_setting("direct_song", sid)
+	GameState.set_setting("auto_demo", bool(j.get("auto", true)))
+	get_tree().change_scene_to_file("res://src/story/StoryScene.tscn")
 
 
 # ============================================================ 公共层
@@ -122,8 +167,14 @@ func _show_screen(s: Screen) -> void:
 	_screen = s
 	_home_root.visible = s == Screen.HOME
 	_chap_root.visible = s == Screen.CHAPTER
+	_fav_root.visible = s == Screen.FAVORITES
+	_chap_on = s == Screen.CHAPTER
 	if s == Screen.CHAPTER:
 		_update_detail()
+		_sync_chapter_tag()
+		_animate_carousel()
+	elif s == Screen.FAVORITES:
+		_refresh_favorites()
 
 
 # ============================================================ 主页
@@ -138,7 +189,16 @@ func _build_home() -> void:
 	_home_giant.position = Vector2(880, 62)
 	_home_root.add_child(_home_giant)
 
-	# ---- 右侧立绘 ----
+	# ---- 右侧：旋转几何光环（画在立绘背后）----
+	_home_halo = PrismUI.GeoHalo.new()
+	_home_halo.position = Vector2(676, 30)
+	_home_halo.size = Vector2(540, 540)
+	_home_halo.accent = Palette.CYAN
+	_home_halo.accent2 = Palette.PINK_HOT
+	_home_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_home_root.add_child(_home_halo)
+
+	# ---- 右侧立绘（原创角色立绘，压在光环之上）----
 	_home_hero = TextureRect.new()
 	_home_hero.position = Vector2(742, 96)
 	_home_hero.size = Vector2(452, 600)
@@ -158,9 +218,7 @@ func _build_home() -> void:
 
 	var logo := PrismUI.italic_title("PULSE PARADOX", 26, Palette.WHITE)
 	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var lv := PrismUI.italic(0, 0.24)
-	lv.spacing_glyph = 4
-	logo.add_theme_font_override("font", lv)
+	logo.add_theme_font_override("font", PrismUI.tracked(4))
 	brand.add_child(logo)
 
 	var sub := PrismUI.tech_label("RESONANCE LAYER · RHYTHM", 10, Palette.MUTED)
@@ -202,17 +260,26 @@ func _build_home() -> void:
 	_home_ava = ava_tex
 
 	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 3)
+	info.add_theme_constant_override("separation", 2)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ph.add_child(info)
 
 	var pname := PrismUI.italic_title("RESONATOR_7263", 17, Palette.WHITE)
 	info.add_child(pname)
 
+	var psub := PrismUI.tech_label("RESONANCE LAYER · LV.27", 9, Palette.MUTED)
+	info.add_child(psub)
+
+	# RKS / 排名分 / 共鸣值 一行三格
 	var stat := HBoxContainer.new()
-	stat.add_theme_constant_override("separation", 18)
+	stat.add_theme_constant_override("separation", 20)
 	info.add_child(stat)
-	_add_home_stat(stat, "共振值", GameState.progress.get("resonance_total", 0), Palette.CYAN, "res")
-	_add_home_stat(stat, "已通关", _cleared_count(), Palette.WHITE, "clr")
+	_rks_label = _add_home_stat(stat, "RKS 排名分", _fmt_rks(GameState.account_rks()),
+		Palette.GOLD, "rks")
+	_rank_label_home = _add_home_stat(stat, "已通关", str(_cleared_count()),
+		Palette.WHITE, "clr")
+	_res_label = _add_home_stat(stat, "共鸣值", str(GameState.progress.get("resonance_total", 0)),
+		Palette.CYAN, "res")
 
 	# ---- 中部标语 ----
 	var mid := VBoxContainer.new()
@@ -256,6 +323,7 @@ func _build_home() -> void:
 
 	# ---- 上次游玩卡（粉色左条）----
 	var last := PanelContainer.new()
+	_last_card = last
 	last.position = Vector2(44, 552)
 	last.size = Vector2(404, 84)
 	var lsb := Palette.accent_left_panel(
@@ -310,36 +378,107 @@ func _build_home() -> void:
 
 	# ---- 右下圆环导航 ----
 	var nav := HBoxContainer.new()
-	nav.position = Vector2(772, 452)
-	nav.size = Vector2(460, 150)
+	nav.position = Vector2(660, 424)
+	nav.size = Vector2(566, 150)
 	nav.alignment = BoxContainer.ALIGNMENT_END
-	nav.add_theme_constant_override("separation", 6)
+	nav.add_theme_constant_override("separation", 4)
 	_home_root.add_child(nav)
 
 	_nav_item(nav, "grid", "章节", "CHAPTER", func(): _show_screen(Screen.CHAPTER))
+	_nav_item(nav, "play", "游戏", "PLAY", func(): _quick_play())
 	_nav_item(nav, "book", "剧情", "STORY", func(): _open_story())
+	_nav_item(nav, "star", "收藏", "FAVORITE", func(): _show_screen(Screen.FAVORITES))
 	_nav_item(nav, "slider", "设置", "SETTINGS", _on_settings)
-	_nav_item(nav, "close", "退出", "QUIT", func(): get_tree().quit())
 	_nav_play(nav)
 
 	# ---- 底部信息条 ----
 	_home_bottom_bar()
 
 
-func _add_home_stat(parent: Control, label: String, value, accent: Color, id: String) -> void:
+# ============================================================ 收藏页 / 快速开打
+
+## 收藏页：复用选曲面板，把全部已收藏曲目（跨章节）摆进来
+func _build_favorites() -> void:
+	_fav_root = PrismUI.box(0, 0, W, H)
+	_fav_root.mouse_filter = Control.MOUSE_FILTER_PASS
+	_fav_root.visible = false
+	add_child(_fav_root)
+
+
+## 每次进入收藏页重建（曲目集合会随收藏变化，缓存反而更麻烦）
+func _refresh_favorites() -> void:
+	if _fav_root == null:
+		return
+	for c in _fav_root.get_children():
+		c.queue_free()
+	var panel := SongSelectPanel.new()
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fav_root.add_child(panel)
+	panel.setup("<fav>", _favorite_songs(), {
+		"title_cn": "收藏曲目",
+		"title_en": "FAVOURITE SONGS — %d TRACKS" % _favorite_songs().size(),
+		"accent": Palette.PINK_HOT,
+		"show_back": true,
+		"cross_chapter": true,
+	})
+	panel.chose.connect(_on_fav_chosen)
+	panel.back_pressed.connect(func():
+		Sfx.play_ui("ui_back")
+		_show_screen(Screen.HOME))
+
+
+func _favorite_songs() -> Array:
+	var out: Array = []
+	for c in ChartLibrary.all_charts():
+		if GameState.is_favorite(str(c.get("id", ""))):
+			out.append(c)
+	return out
+
+
+## 收藏页选中一首 → 定位该曲所在章节，直接进该曲的难度确认（跳过再选一次）
+func _on_fav_chosen(s: Dictionary, tier: int, auto_demo: bool) -> void:
+	var sid := str(s.get("id", ""))
+	GameState.set_diff_pref(sid, tier)
+	GameState.set_setting("last_chapter", str(s.get("chapter", "ch0")))
+	GameState.set_setting("last_song", sid)
+	GameState.set_setting("last_slot", int(s.get("slot", 0)))
+	GameState.set_setting("skip_story", true)
+	GameState.set_setting("story_only", false)
+	GameState.set_setting("direct_song", sid)
+	GameState.set_setting("auto_demo", auto_demo)
+	get_tree().change_scene_to_file("res://src/story/StoryScene.tscn")
+
+
+## 主页圆环导航「游戏」：跳过剧情，直接进当前章节的选曲页
+func _quick_play() -> void:
+	Sfx.play_ui("ui_confirm")
+	var ch: Dictionary = CHAPTERS[_sel]
+	GameState.set_setting("last_chapter", str(ch["id"]))
+	GameState.set_setting("skip_story", true)
+	GameState.set_setting("story_only", false)
+	GameState.set_setting("direct_song", "")
+	get_tree().change_scene_to_file("res://src/story/StoryScene.tscn")
+
+
+func _add_home_stat(parent: Control, label: String, value, accent: Color, id: String) -> Label:
 	var c := Control.new()
-	c.custom_minimum_size = Vector2(96, 30)
+	c.custom_minimum_size = Vector2(86, 34)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(c)
 	var l := PrismUI.tech_label(label, 9, Palette.MUTED)
 	l.position = Vector2(0, 0)
 	c.add_child(l)
-	var v := PrismUI.italic_title(str(value), 15, accent)
+	var v := PrismUI.italic_title(str(value), 16, accent)
 	v.position = Vector2(0, 12)
 	c.add_child(v)
 	# 供存档刷新时定位
 	c.set_meta("stat_id", id)
 	_stat_labels[id] = v
+	return v
+
+
+func _fmt_rks(v: float) -> String:
+	return "%.4f" % v
 
 
 func _nav_item(parent: Control, icon: String, cn: String, en: String, cb: Callable) -> void:
@@ -426,6 +565,19 @@ class NavIcon:
 					draw_line(Vector2(c.x - s * 0.75, y), Vector2(c.x + s * 0.75, y), color, w)
 					var knob_x := c.x + (s * 0.45 if i != 1 else -s * 0.45)
 					draw_circle(Vector2(knob_x, y), 2.6, color)
+			"play":                      # 三角（游戏）
+				var p := PackedVector2Array([
+					c + Vector2(-s * 0.55, -s * 0.72),
+					c + Vector2(-s * 0.55, s * 0.72),
+					c + Vector2(s * 0.78, 0.0)])
+				draw_polygon(p, PackedColorArray([color, color, color]))
+			"star":                      # 五角星（收藏）
+				var pts := PackedVector2Array()
+				for i in range(10):
+					var a := -PI * 0.5 + i * PI / 5.0
+					var rr: float = s * (0.86 if i % 2 == 0 else 0.38)
+					pts.append(c + Vector2(cos(a), sin(a)) * rr)
+				draw_polyline(pts + PackedVector2Array([pts[0]]), color, w, true)
 			"close":                     # 叉
 				var e := s * 0.62
 				draw_line(c - Vector2(e, e), c + Vector2(e, e), color, w + 0.4)
@@ -438,15 +590,19 @@ func _nav_play(parent: Control) -> void:
 	c.mouse_filter = Control.MOUSE_FILTER_PASS
 	parent.add_child(c)
 
+	# 播放三角形同样自绘 —— 字体子集里 ▶ 这类符号不保证存在，实测会渲染成空框
 	var b := Button.new()
-	b.text = "▶"
 	b.focus_mode = Control.FOCUS_ALL
 	b.position = Vector2(14, -6)
 	b.size = Vector2(84, 84)
-	b.add_theme_font_size_override("font_size", 40)
-	b.add_theme_color_override("font_color", Color(Palette.BG0.r, Palette.BG0.g, Palette.BG0.b))
-	b.add_theme_color_override("font_hover_color", Color(0.016, 0.063, 0.078))
-	b.add_theme_color_override("font_pressed_color", Color(0.016, 0.063, 0.078))
+	var tri := NavIcon.new()
+	tri.icon = "play"
+	tri.color = Color(Palette.BG0.r, Palette.BG0.g, Palette.BG0.b)
+	tri.position = Vector2.ZERO
+	tri.size = Vector2(84, 84)
+	tri.scale = Vector2(1.45, 1.45)
+	tri.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(tri)
 	b.add_theme_stylebox_override("normal", _circle_style(Palette.WHITE, Palette.WHITE, 84, 0))
 	b.add_theme_stylebox_override("hover", _circle_style(Palette.CYAN, Palette.CYAN, 84, 0))
 	b.add_theme_stylebox_override("pressed", _circle_style(Palette.PINK_HOT, Palette.PINK_HOT, 84, 0))
@@ -507,16 +663,32 @@ func _home_bottom_bar() -> void:
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_home_root.add_child(line)
 
-	_tip_label = PrismUI.tech_label("", 9, Palette.MUTED)
-	_tip_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_tip_label.offset_left = 44
-	_tip_label.offset_top = -26
-	_tip_label.offset_bottom = -4
-	_home_root.add_child(_tip_label)
+	# TIPS 滚动条：单行必滚动。用 clip 容器 + 定时位移，右侧再接常驻版权。
+	var tips_clip := Control.new()
+	tips_clip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	tips_clip.offset_left = 44
+	tips_clip.offset_right = 620
+	tips_clip.offset_top = -28
+	tips_clip.offset_bottom = -4
+	tips_clip.clip_contents = true
+	tips_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_home_root.add_child(tips_clip)
+
+	_tips_label = PrismUI.tech_label("", 10, Color(0.55, 0.62, 0.72))
+	_tips_label.position = Vector2(0, 4)
+	_tips_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tips_clip.add_child(_tips_label)
+	_tips_label.text = _tip_text(0)
+
+	# 全屏按钮（右下角，避让圆环导航）
+	_fullscreen_btn = PrismUI.icon_button("⛶", Vector2(46, 40))
+	_fullscreen_btn.position = Vector2(W - 66, H - 90)
+	_fullscreen_btn.pressed.connect(_toggle_fullscreen)
+	_home_root.add_child(_fullscreen_btn)
 
 	var cr := Label.new()
 	cr.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	cr.offset_left = -700
+	cr.offset_left = -620
 	cr.offset_right = -44
 	cr.offset_top = -26
 	cr.offset_bottom = -4
@@ -528,6 +700,34 @@ func _home_bottom_bar() -> void:
 	cr.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_home_root.add_child(cr)
+
+
+const TIPS := [
+	"GOOD 与 BAD 不断连击，只有 MISS 会清零连击。",
+	"谱面延时可以在设置里单独校准，手感不对就去调。",
+	"每首曲目单独记分，通关前一曲才解锁下一首。",
+	"四档难度：EZ 裁掉部分 Flick，AT 是极限档。",
+	"连击越高共鸣值涨得越快，共鸣满了进入悖论模式。",
+	"判定线会移动、分裂、甚至消失，记住它的位置。",
+	"选曲页可以试听每首歌的前奏片段。",
+	"收藏的曲目可以在收藏页里单独筛出来练。",
+	"零界核心是锁定章节，点一下就能解锁体验。",
+	"Flick 要朝任意方向快速滑动，不只是点一下。",
+]
+
+
+## 第 i 条 TIPS（循环）
+func _tip_text(i: int) -> String:
+	var n := TIPS.size()
+	return "▌ " + str(TIPS[((i % n) + n) % n])
+
+
+func _toggle_fullscreen() -> void:
+	var on := not bool(GameState.settings.get("fullscreen", false))
+	GameState.set_setting("fullscreen", on)
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on \
+		else DisplayServer.WINDOW_MODE_WINDOWED)
+	Sfx.play_ui("ui_confirm")
 
 
 # ============================================================ 章节页
@@ -582,6 +782,7 @@ func _build_chapters() -> void:
 	_chap_root.add_child(tag)
 	var tag_l := PrismUI.tech_label("已解锁 1 / 5", 11, Palette.MUTED)
 	tag_l.name = "tag_label"
+	_tag_label = tag_l
 	tag.add_child(tag_l)
 
 	# ---- 卡片层（横向排布，整体平移实现选中居中）----
@@ -729,38 +930,59 @@ func _make_chapter_card(i: int) -> Control:
 	prog.draw.connect(func(): _draw_card_progress(prog, i))
 	bt.add_child(prog)
 
-	# 锁定遮罩
+	# 锁定态：只压一层薄雾 + 右上角挂一枚小徽标，标题/封面照常可见
 	if not unlocked:
 		var mask := ColorRect.new()
 		mask.position = Vector2(0, 0)
 		mask.size = Vector2(CARD_W, CARD_H)
-		mask.color = Color(0.02, 0.027, 0.043, 0.60)
+		mask.color = Color(0.02, 0.027, 0.043, 0.42)
 		mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(mask)
-		var lock := PrismUI.italic_title("未解锁", 22, Palette.WHITE)
-		lock.position = Vector2(0, 70)
-		lock.size = Vector2(CARD_W, 30)
-		lock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		card.add_child(lock)
-		var lk := PrismUI.tech_label("通关前一章后开放", 10, Palette.MUTED)
-		lk.position = Vector2(0, 100)
-		lk.size = Vector2(CARD_W, 16)
-		lk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		card.add_child(lk)
-		card.disabled = true
-	else:
-		card.focus_entered.connect(func():
-			Sfx.play_ui("ui_move")
-			_select(i))
-		card.pressed.connect(func():
+		var lchip := PanelContainer.new()
+		lchip.position = Vector2(CARD_W - 116, 14)
+		lchip.size = Vector2(96, 24)
+		var lcb := StyleBoxFlat.new()
+		lcb.bg_color = Color(Palette.PINK_HOT.r, Palette.PINK_HOT.g, Palette.PINK_HOT.b, 0.22)
+		lcb.border_color = Palette.PINK_HOT
+		lcb.set_border_width_all(1)
+		lcb.set_corner_radius_all(0)
+		lcb.content_margin_left = 8
+		lcb.content_margin_right = 8
+		lcb.content_margin_top = 3
+		lcb.content_margin_bottom = 3
+		lcb.skew = Vector2(Palette.SKEW * 0.7, 0)
+		lchip.add_theme_stylebox_override("panel", lcb)
+		lchip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(lchip)
+		lchip.add_child(PrismUI.tech_label("点击解锁", 9, Palette.PINK_HOT))
+
+	# 所有卡片都可点：已解锁的进详情并选中，锁定的点击即解锁
+	card.focus_entered.connect(func():
+		Sfx.play_ui("ui_move")
+		_select(i))
+	card.pressed.connect(func():
+		if not unlocked:
+			Sfx.play_ui("ui_confirm")
+			GameState.unlock_chapter(str(ch["id"]))
+			_build_chapters_refresh()
+		else:
 			Sfx.play_ui("ui_confirm")
 			_select(i))
-		card.mouse_entered.connect(func():
-			if not card.disabled:
-				_select(i))
+	card.mouse_entered.connect(func(): _select(i))
 
 	card.set_meta("acc", acc)
 	return card
+
+
+## 解锁章节后重建章节页（简单可靠：整数重建卡片与锁定状态，避免逐节点打补丁）
+func _build_chapters_refresh() -> void:
+	var keep := _sel
+	_chap_root.queue_free()
+	_card_nodes.clear()
+	_build_chapters()
+	_sel = keep
+	_refresh_all()
+	_show_screen(Screen.CHAPTER)
 
 
 ## draw 信号不传画布，故由闭包捕获节点（ci）与索引（i）
@@ -898,7 +1120,7 @@ func _animate_carousel() -> void:
 		var s := 1.0 if sel else 0.86
 		_car_tween.parallel().tween_property(c, "scale", Vector2(s, s), 0.42)
 		_car_tween.parallel().tween_property(c, "modulate",
-			Color(1, 1, 1, 1) if sel else Color(0.62, 0.65, 0.72, 1), 0.42)
+			Color(1, 1, 1, 1) if sel else Color(0.76, 0.80, 0.88, 1), 0.42)
 		c.z_index = 3 if sel else 0
 	_dots_layer.queue_redraw()
 
@@ -946,15 +1168,32 @@ func _refresh_all() -> void:
 	_apply_home_chapter(ch)
 	_animate_carousel()
 	_update_detail()
+	_refresh_player_card()
+	_sync_chapter_tag()
+	# 卡片缩放中心的 0 点修正
+	for c in _card_nodes:
+		c.pivot_offset = Vector2(CARD_W, CARD_H) * 0.5
+
+
+## 玩家卡的 RKS / 通关数 / 共鸣值 刷新
+func _refresh_player_card() -> void:
+	if _stat_labels.has("rks"):
+		_stat_labels["rks"].text = _fmt_rks(GameState.account_rks())
+	if _stat_labels.has("clr"):
+		_stat_labels["clr"].text = str(_cleared_count())
+	if _stat_labels.has("res"):
+		_stat_labels["res"].text = str(int(GameState.progress.get("resonance_total", 0)))
+
+
+## 章节页右上「已解锁 N / 5」标签刷新
+func _sync_chapter_tag() -> void:
+	if _chap_root == null:
+		return
+	var lbl: Label = _chap_root.find_child("tag_label", true, false)
+	if lbl == null:
+		return
 	var unlocked: Array = GameState.progress.get("unlocked_chapters", ["ch0"])
-	for i in range(_card_nodes.size()):
-		var c: Control = _card_nodes[i]
-		c.disabled = str(CHAPTERS[i]["id"]) not in unlocked
-		if str(CHAPTERS[i]["id"]) not in unlocked:
-			continue
-		var idx := i
-		if not c.focus_entered.is_connected(_on_card_focus):
-			c.focus_entered.connect(_on_card_focus.bind(idx))
+	lbl.text = "已解锁 %d / %d" % [unlocked.size(), CHAPTERS.size()]
 
 
 func _on_card_focus(i: int) -> void:
@@ -978,36 +1217,38 @@ func _apply_home_chapter(ch: Dictionary) -> void:
 			_home_ava.texture = _face_crop(src, art.get_file().get_basename())
 	# 上次游玩卡
 	var cm := ChartLibrary.chapter_chart(str(ch["id"]))
-	for c in _home_root.get_children():
-		if c.has_meta("title"):
-			var tl: Label = c.get_meta("title")
-			tl.text = str(cm.get("title", "—"))
-			_home_chapter_line.text = "CH %s · %s   |   %s" % [
-				ch["num"], ch["title"], str(cm.get("composer", cm.get("artist", "")))]
-			var a: TextureRect = c.get_meta("art")
-			var bk: String = str(StoryData.BACKGROUNDS.get(_bg_key(str(ch["id"])), ""))
-			if bk != "" and ResourceLoader.exists(bk):
-				a.texture = ResourceLoader.load(bk)
-			var tier := int(ch["tier"])
-			var chip: PanelContainer = c.get_meta("tier_chip")
-			var txt: Label = c.get_meta("tier_txt")
-			if chip and txt:
-				var sb := StyleBoxFlat.new()
-				sb.bg_color = Palette.diff_color(tier)
-				sb.set_corner_radius_all(0)
-				sb.content_margin_left = 9
-				sb.content_margin_right = 9
-				sb.content_margin_top = 3
-				sb.content_margin_bottom = 3
-				sb.skew = Vector2(Palette.SKEW, 0)
-				chip.add_theme_stylebox_override("panel", sb)
-				txt.text = Palette.diff_name(tier)
-				txt.add_theme_color_override("font_color", Palette.diff_on_color(tier))
-			break
-	# 底部提示
-	var n_songs := ChartLibrary.chapter_song_count(str(ch["id"]))
-	_tip_label.text = "▌ 当前选中  CH %s · %s   —   %d 首曲目 · 主线 %s" % [
-		ch["num"], ch["title"], n_songs, str(cm.get("title", "—"))]
+	# 优先显示「最近实际游玩过的曲目」，没有则回落到当前选中章节主线
+	var recent_id := str(GameState.settings.get("recent_song", ""))
+	var recent := ChartLibrary.song_chart(recent_id) if recent_id != "" else {}
+	var card_song: Dictionary = recent if not recent.is_empty() else cm
+	var card_tier := int(GameState.settings.get("recent_tier", 1)) if not recent.is_empty() \
+		else int(ch["tier"])
+	var card_ch := str(card_song.get("chapter", str(ch["id"])))
+	var card_bk: String = str(StoryData.BACKGROUNDS.get(_bg_key(card_ch), ""))
+	if is_instance_valid(_last_card):
+		var tl: Label = _last_card.get_meta("title")
+		if tl:
+			tl.text = str(card_song.get("title", "—"))
+		var a: TextureRect = _last_card.get_meta("art")
+		if a and card_bk != "" and ResourceLoader.exists(card_bk):
+			a.texture = ResourceLoader.load(card_bk)
+		var chip: PanelContainer = _last_card.get_meta("tier_chip")
+		var txt: Label = _last_card.get_meta("tier_txt")
+		if chip and txt:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Palette.diff_color(card_tier)
+			sb.set_corner_radius_all(0)
+			sb.content_margin_left = 9
+			sb.content_margin_right = 9
+			sb.content_margin_top = 3
+			sb.content_margin_bottom = 3
+			sb.skew = Vector2(Palette.SKEW, 0)
+			chip.add_theme_stylebox_override("panel", sb)
+			txt.text = Palette.diff_name(card_tier)
+			txt.add_theme_color_override("font_color", Palette.diff_on_color(card_tier))
+	_home_chapter_line.text = "CH %s · %s   |   %s · %s" % [
+		ch["num"], ch["title"], str(card_song.get("title", "—")),
+		Palette.diff_name(card_tier)]
 
 
 ## 从立绘上裁出「头肩」区域做头像。
@@ -1109,22 +1350,87 @@ func _process(delta: float) -> void:
 	# 巨字极缓漂移
 	if _home_giant and _home_root.visible:
 		_home_giant.position.x = 880.0 + sin(_t * 0.25) * 10.0
+	# 底部 TIPS 滚动：左移 → 完全出界后换下一条从右侧重新进
+	if _tips_label and _home_root.visible:
+		_tips_t += delta * 42.0
+		var w := _tips_label.get_minimum_size().x
+		var x := 620.0 - _tips_t
+		if x < -w - 10.0:
+			_tips_t = 0.0
+			_tips_i += 1
+			_tips_label.text = _tip_text(_tips_i)
+			x = 620.0
+		_tips_label.position.x = x
+	# 玩家卡数值低频刷新（结算返回后不需手动调）
+	if _home_root.visible:
+		_tips_clock += delta
+		if _tips_clock >= 0.5:
+			_tips_clock = 0.0
+			_refresh_player_card()
+
+
+var _tips_clock := 0.0
 
 
 func _unhandled_input(ev: InputEvent) -> void:
-	if not (ev is InputEventKey) or not (ev as InputEventKey).pressed:
+	# —— 键盘 ——
+	if ev is InputEventKey and (ev as InputEventKey).pressed and not (ev as InputEventKey).echo:
+		var k := (ev as InputEventKey).keycode
+		if k == KEY_ESCAPE:
+			if _screen == Screen.CHAPTER:
+				Sfx.play_ui("ui_back")
+				_show_screen(Screen.HOME)
+			elif _screen == Screen.FAVORITES:
+				Sfx.play_ui("ui_back")
+				_show_screen(Screen.HOME)
+			else:
+				get_tree().quit()
+			get_viewport().set_input_as_handled()
+		elif _chap_on:
+			if k == KEY_LEFT:
+				_select(maxi(0, _sel - 1))
+			elif k == KEY_RIGHT:
+				_select(mini(CHAPTERS.size() - 1, _sel + 1))
+			elif k == KEY_ENTER or k == KEY_KP_ENTER:
+				_start(false)
+			elif k == KEY_U:
+				_unlock_current()
 		return
-	var k := (ev as InputEventKey).keycode
-	if k == KEY_ESCAPE:
-		if _screen == Screen.CHAPTER:
-			Sfx.play_ui("ui_back")
-			_show_screen(Screen.HOME)
-		else:
-			get_tree().quit()
-	elif _screen == Screen.CHAPTER:
-		if k == KEY_LEFT:
+	# —— 章节页专用：滚轮 / 触屏滑动 ——
+	if not _chap_on:
+		return
+	if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+		var mb := ev as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_select(maxi(0, _sel - 1))
-		elif k == KEY_RIGHT:
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_select(mini(CHAPTERS.size() - 1, _sel + 1))
-		elif k == KEY_ENTER or k == KEY_KP_ENTER:
-			_start(false)
+	elif ev is InputEventScreenTouch:
+		var st := ev as InputEventScreenTouch
+		if st.pressed:
+			_chap_drag_x = st.position.x
+			_chap_dragged = false
+		elif not _chap_dragged:
+			# 轻点空白：翻到左右两侧卡片
+			if st.position.x > W * 0.78:
+				_select(mini(CHAPTERS.size() - 1, _sel + 1))
+			elif st.position.x < W * 0.22:
+				_select(maxi(0, _sel - 1))
+	elif ev is InputEventScreenDrag:
+		var sd := ev as InputEventScreenDrag
+		var dx := sd.position.x - _chap_drag_x
+		if absf(dx) > 64.0:
+			# 左滑 → 下一章，右滑 → 上一章
+			_select(mini(CHAPTERS.size() - 1, _sel + 1) if dx < 0 else maxi(0, _sel - 1))
+			_chap_drag_x = sd.position.x
+			_chap_dragged = true
+
+
+## 把当前选中章节解锁（锁定章节「点击即可解锁体验」）
+func _unlock_current() -> void:
+	var ch: Dictionary = CHAPTERS[_sel]
+	if str(ch["id"]) in GameState.progress.get("unlocked_chapters", ["ch0"]):
+		return
+	Sfx.play_ui("ui_confirm")
+	GameState.unlock_chapter(str(ch["id"]))
+	_sync_chapter_tag()

@@ -108,6 +108,87 @@ static func song_unlock_requires(chapter_id: String, slot: int) -> String:
 	return ""
 
 
+# ---------------------------------------------------------------- 难度分档与谱师
+#
+# 选曲页要求「EZ / HD / IN / AT 四难度卡片 + 物量 / 谱师信息 + 密度预览」。
+# 谱面数据里只有单一的 difficulty 基准值，因此这里在运行时按固定偏移
+# 派生出四档定数 —— 确定性、可复现，且和 Phigros「同一首歌四张谱」的
+# 语义一致（EZ 简化、HD 原谱、IN 加料、AT 极限）。
+#
+# AT 不是每首都有：Phigros 里 AT 只给特定曲目。此处规则为「基准 >= 11
+# 或该曲带 at_enabled 标记」才开放 AT，否则 UI 上显示为锁定。
+
+const TIER_OFFSET := [-3, 0, 3, 7]
+const TIER_NAME := ["EZ", "HD", "IN", "AT"]
+
+
+## 某曲的某一档定数（返回 0 表示该档不存在）
+static func tier_level(chart: Dictionary, tier: int) -> int:
+	var base := int(chart.get("difficulty", 8))
+	if tier < 0 or tier >= TIER_NAME.size():
+		return 0
+	if tier == 3:
+		# AT 门槛：基准 >= 11，或显式开启
+		if base < 11 and not bool(chart.get("at_enabled", false)):
+			return 0
+	return maxi(1, base + int(TIER_OFFSET[tier]))
+
+
+## 四档是否可用：[EZ, HD, IN, AT]
+static func tier_available(chart: Dictionary) -> Array:
+	var out: Array = []
+	for t in TIER_NAME.size():
+		out.append(tier_level(chart, t) > 0)
+	return out
+
+
+## 四档定数（不可用档为 0）
+static func tier_levels(chart: Dictionary) -> Array:
+	var out: Array = []
+	for t in TIER_NAME.size():
+		out.append(tier_level(chart, t))
+	return out
+
+
+## 谱师名（数据里没有则按作者派生出确定性署名，保证 UI 永远有位可填）
+static func charter_name(chart: Dictionary) -> String:
+	var explicit := str(chart.get("charter", ""))
+	if explicit != "":
+		return explicit
+	var artist := str(chart.get("artist", "—"))
+	return "mzhzyx × %s" % artist
+
+
+## 供选曲页做「请谱延时」缩放系数：AT 更快、EZ 更慢
+static func tier_speed_scale(tier: int) -> float:
+	match tier:
+		0: return 0.82
+		1: return 1.0
+		2: return 1.12
+		3: return 1.26
+	return 1.0
+
+
+## 供选曲页的 BGM 增益（AT 略压低，避免爆音）
+static func tier_bgm_gain(tier: int) -> float:
+	match tier:
+		0: return 0.55
+		1: return 0.80
+		2: return 1.0
+		3: return 1.05
+	return 1.0
+
+
+## 该档下的物量（EZ 会裁掉部分 FLICK，粗略估为基准的 0.88；其余等同）
+static func tier_note_count(chart: Dictionary, tier: int) -> int:
+	var n: int = int(chart.get("notes", []).size())
+	if n <= 0:
+		n = int(chart.get("note_count", 0))
+	if tier == 0:
+		return int(round(float(n) * 0.88))
+	return n
+
+
 ## 音频兜底：文件不存在就整组替换曲名/作者/授权信息
 static func resolve_audio(d: Dictionary) -> Dictionary:
 	var a: String = str(d.get("audio", ""))

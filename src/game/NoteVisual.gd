@@ -29,9 +29,7 @@ var _alpha := 1.0
 var _stage_alpha := 1.0      # 谱面 FADE 事件导致的可见度（与命中淡出相乘）
 var _from_below := false     # 本音符从判定线下方浮上（Phigros 式 notesBelow）
 var _scale_pop := 1.0
-var _pulse := 0.0
-
-## 手绘几何缓存（每个音符一套，随音符固定，不逐帧重抖）
+var _pulse := 0.0## 手绘几何缓存（每个音符一套，随音符固定，不逐帧重抖）
 var _rng := RandomNumberGenerator.new()
 var _shape: PackedVector2Array = PackedVector2Array()
 var _shape_ready := false
@@ -53,16 +51,10 @@ func configure(n: Chart.Note, jt: float, spd: float, hit_y_pos: float, lw: float
 	_pulse = 0.0
 	# 来向：谱面单独指定优先，否则跟随 REVERSE 事件（stage_reverse 在 _draw 时读取）
 	_from_below = not n.above
-	match n.type:
-		Chart.NoteType.TAP:
-			color = Palette.TEAL
-		Chart.NoteType.HOLD:
-			color = Palette.VIOLET
-			hold_color = Color(Palette.VIOLET.r, Palette.VIOLET.g, Palette.VIOLET.b, 0.45)
-		Chart.NoteType.SLIDE:
-			color = Palette.PINK
-		Chart.NoteType.FLICK:
-			color = Palette.GOLD
+	# 类型配色（v0.3 对齐 Phigros：Tap 蓝 / Hold 青 / Drag 黄 / Flick 粉）
+	color = Palette.note_color(n.type)
+	if n.type == Chart.NoteType.HOLD:
+		hold_color = Color(color.r, color.g, color.b, 0.42)
 	_build_shape()
 	z_index = 1
 	queue_redraw()
@@ -73,6 +65,9 @@ func _build_shape() -> void:
 	match note.type:
 		Chart.NoteType.SLIDE:
 			_shape = InkDraw.diamond_pts(_rng, 1.0, 0.78, 0.035)
+		Chart.NoteType.FLICK:
+			# Flick 用更尖锐的六角形，暗示「甩出去」的棱角感
+			_shape = InkDraw.diamond_pts(_rng, 1.0, 0.92, 0.045)
 		_:
 			_shape = InkDraw.circle_pts(_rng, 1.0, 0.030, 24)
 	_shape_ready = true
@@ -92,9 +87,13 @@ func _process(delta: float) -> void:
 		if _alpha <= 0.0:
 			queue_free()
 			return
-	# HOLD 进度
+	# HOLD 进度：从命中时刻到尾部时间之间线性推进（原实现 clampf(1.0,0,1) 恒为 1）
 	if note.type == Chart.NoteType.HOLD and _judged and not note.hold_broken:
-		_hold_progress = clampf(1.0, 0.0, 1.0)
+		if note.hold_time > 0.0:
+			var t := _current_song_time()
+			_hold_progress = clampf((t - note.time) / note.hold_time, 0.0, 1.0)
+		else:
+			_hold_progress = 1.0
 	queue_redraw()
 
 
@@ -164,69 +163,86 @@ func _draw_tap(x: float, y: float) -> void:
 	var a := _alpha * _stage_alpha
 	var c := Vector2(x, y)
 
-	# 外圈淡墨晕（手绘：不是实心圆，是两圈淡墨弧）
+	# 外圈淡光晕（发光而非实体，避免横屏下糊成一片）
 	var halo := _scaled(r * 1.42, c)
-	InkDraw.stroke(self, halo, Color(color.r, color.g, color.b, 0.20 * a), 7.0, true)
+	InkDraw.stroke(self, halo, Color(color.r, color.g, color.b, 0.26 * a), 7.0, true)
 
-	# 主体：墨线勾边 + 淡彩填充（留出纸白）
+	# 主体：实心彩块 + 墨色勾边（Phigros 式实心，不是空心墨圈）
 	var body := _scaled(r, c)
-	InkDraw.ink_shape(self, body, Color(color.r, color.g, color.b, 0.88 * a),
-		Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.88 * a), 3.0)
+	InkDraw.fill(self, body, Color(color.r, color.g, color.b, 0.92 * a))
+	InkDraw.stroke(self, body, Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.85 * a), 2.4)
 
-	# 内芯（深底）
-	var core := _scaled(r * 0.48, c)
-	InkDraw.fill(self, core, Color(Palette.PAPER_DEEP.r, Palette.PAPER_DEEP.g, Palette.PAPER_DEEP.b, 0.92 * a))
-	InkDraw.stroke(self, core, Color(color.r, color.g, color.b, 0.55 * a), 1.6, true)
+	# 内芯高光（偏白，制造"中心更亮"的发光感）
+	var core := _scaled(r * 0.46, c)
+	InkDraw.fill(self, core, Color(1, 1, 1, 0.32 * a))
 
 	if note.type == Chart.NoteType.FLICK:
-		# FLICK 特殊标记：两侧箭头（手绘折线）
-		var d := r * 0.9
-		var col := Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.9 * a)
-		var l1 := InkDraw.line_pts(_rng, Vector2(x - d, y - d * 0.6), Vector2(x - d * 0.45, y), 0.8, 3)
-		var l2 := InkDraw.line_pts(_rng, Vector2(x - d * 0.45, y), Vector2(x - d, y + d * 0.6), 0.8, 3)
-		var l3 := InkDraw.line_pts(_rng, Vector2(x + d, y - d * 0.6), Vector2(x + d * 0.45, y), 0.8, 3)
-		var l4 := InkDraw.line_pts(_rng, Vector2(x + d * 0.45, y), Vector2(x + d, y + d * 0.6), 0.8, 3)
-		for l in [l1, l2, l3, l4]:
-			InkDraw.stroke(self, l, col, 3.0)
+		_draw_flick_crack(c, r, a)
+
+
+## Flick 的加料：粉色实心块上裂开数道裂纹（用户要求「flick 可以加点料」）
+func _draw_flick_crack(c: Vector2, r: float, a: float) -> void:
+	var crack_col := Color(Palette.PAPER_DEEP.r, Palette.PAPER_DEEP.g, Palette.PAPER_DEEP.b, 0.85 * a)
+	var hot := Color(1, 1, 1, 0.9 * a)
+	# 主裂：由中心向一侧放射（固定随机，形状不逐帧乱抖）
+	var branches := 3
+	for i in range(branches):
+		var ang := _rng.randf_range(-PI * 0.9, PI * 0.9) + PI * 0.5 * i
+		var l0 := c + Vector2(cos(ang), sin(ang)) * r * 0.10
+		var l1 := c + Vector2(cos(ang), sin(ang)) * r * 0.98
+		var pts := InkDraw.line_pts(_rng, l0, l1, 0.6, 4)
+		InkDraw.stroke(self, pts, crack_col, 2.6)
+		# 裂纹内侧提亮，做出"裂开发光"的效果
+		InkDraw.stroke(self, pts, Color(color.r, color.g, color.b, 0.5 * a), 1.2)
+	# 中心亮点
+	InkDraw.fill(self, InkDraw.circle_pts(_rng, r * 0.16, 0.06, 10), hot)
 
 
 func _draw_hold(x: float, y: float) -> void:
 	var a := _alpha * _stage_alpha
-	# 身体：从音符位置延伸到判定线（手绘带状，两侧微抖）
+	# 身体：从音符位置延伸到判定线（Phigros 式长条，两侧带描边）
 	var body_h := absf(y - hit_y)
 	if body_h > 0.0:
 		var top := minf(y, hit_y)
-		var w := maxf(6.0, note_r * 0.34)
-		# 竖向带：左右两条抖动的边 + 上下封口
-		var edge_l := InkDraw.line_pts(_rng, Vector2(x - w, top), Vector2(x - w, top + body_h), 1.6, 7)
-		var edge_r := InkDraw.line_pts(_rng, Vector2(x + w, top), Vector2(x + w, top + body_h), 1.6, 7)
-		# 顺时针成环：左边自上而下 + 右边自下而上，否则多边形自交、三角化失败
+		var w := maxf(7.0, note_r * 0.32)
+		# 竖向带：左右两条边 + 上下封口（顺时针成环，避免自交）
+		var edge_l := InkDraw.line_pts(_rng, Vector2(x - w, top), Vector2(x - w, top + body_h), 1.2, 7)
+		var edge_r := InkDraw.line_pts(_rng, Vector2(x + w, top), Vector2(x + w, top + body_h), 1.2, 7)
 		var quad := PackedVector2Array(edge_l)
 		for i in range(edge_r.size() - 1, -1, -1):
 			quad.append(edge_r[i])
+		# 长条用同色半透明，命中时进度条更亮
 		InkDraw.fill(self, quad, Color(hold_color.r, hold_color.g, hold_color.b, hold_color.a * a))
-		InkDraw.stroke(self, edge_l, Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.55 * a), 2.2)
-		InkDraw.stroke(self, edge_r, Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.55 * a), 2.2)
-	# 头部
-	var r := note_r * 0.92
+		InkDraw.stroke(self, edge_l, Color(color.r, color.g, color.b, 0.62 * a), 2.0)
+		InkDraw.stroke(self, edge_r, Color(color.r, color.g, color.b, 0.62 * a), 2.0)
+		# HOLD 进行中：从判定线往上的进度填充
+		if _judged and not note.hold_broken and note.hold_time > 0.0:
+			var done := clampf(_hold_progress, 0.0, 1.0)
+			var seg_h := body_h * minf(done * 1.15, 1.0)
+			var px := _rng.randf_range(-w * 0.3, w * 0.3)
+			draw_rect(Rect2(x - w * 0.55 + px * 0.2, hit_y - seg_h, w * 1.1, seg_h),
+				Color(1, 1, 1, 0.22 * a))
+	# 头部（与 Tap 同款实心彩块）
+	var r := note_r * 0.94
 	var c := Vector2(x, y)
 	var halo := _scaled(r * 1.4, c)
-	InkDraw.stroke(self, halo, Color(color.r, color.g, color.b, 0.20 * a), 7.0)
+	InkDraw.stroke(self, halo, Color(color.r, color.g, color.b, 0.26 * a), 7.0)
 	var body := _scaled(r, c)
-	InkDraw.ink_shape(self, body, Color(color.r, color.g, color.b, 0.88 * a),
-		Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.88 * a), 3.0)
-	var core := _scaled(r * 0.46, c)
-	InkDraw.fill(self, core, Color(Palette.PAPER_DEEP.r, Palette.PAPER_DEEP.g, Palette.PAPER_DEEP.b, 0.92 * a))
+	InkDraw.fill(self, body, Color(color.r, color.g, color.b, 0.92 * a))
+	InkDraw.stroke(self, body, Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.85 * a), 2.4)
+	var core := _scaled(r * 0.44, c)
+	InkDraw.fill(self, core, Color(1, 1, 1, 0.30 * a))
 
 
 func _draw_slide(x: float, y: float) -> void:
 	var a := _alpha * _stage_alpha
-	var r := note_r * 0.85
+	var r := note_r * 0.88
 	var c := Vector2(x, y)
+	# Drag（菱形）实心彩块 + 描边：与 Tap 区分形状，颜色为黄
 	var body := _scaled(r, c)
-	# 墨线勾边 + 淡彩填充
-	InkDraw.ink_shape(self, body, Color(color.r, color.g, color.b, 0.90 * a),
-		Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.88 * a), 3.0)
+	InkDraw.stroke(self, body, Color(color.r, color.g, color.b, 0.28 * a), 6.0, true)
+	InkDraw.fill(self, body, Color(color.r, color.g, color.b, 0.92 * a))
+	InkDraw.stroke(self, body, Color(Palette.INK.r, Palette.INK.g, Palette.INK.b, 0.85 * a), 2.4)
 	# 内芯
-	var core := _scaled(r * 0.52, c)
-	InkDraw.fill(self, core, Color(Palette.PAPER_DEEP.r, Palette.PAPER_DEEP.g, Palette.PAPER_DEEP.b, 0.92 * a))
+	var core := _scaled(r * 0.50, c)
+	InkDraw.fill(self, core, Color(1, 1, 1, 0.30 * a))

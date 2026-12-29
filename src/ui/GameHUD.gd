@@ -23,6 +23,28 @@ var _judge_text := ""
 var _paradox_banner: Control
 var _paradox_t := 0.0
 
+## 结算分数滚动（v0.3）：从 0 冲到最终分，带轻微超调回弹
+var _rank_label: Label
+var _roll_label: Label
+var _rank_pop := 0.0
+var _roll_from := 0.0
+var _roll_to := 0.0
+var _roll_cur := 0.0
+
+## AUTO 开关（右上角；可随时接管手动）
+var auto_btn: Button
+var _auto_state := false
+signal auto_toggled(on: bool)
+
+## 暂停菜单（ESC / 暂停键弹出：继续 / 重开 / 立即结算 / 退出）
+var pause_menu: Control
+var _pause_open := false
+signal pause_requested
+signal resume_requested
+signal retry_requested
+signal finish_requested
+signal quit_requested
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -163,6 +185,183 @@ func _build() -> void:
 	result_panel.add_theme_stylebox_override("panel", _result_style())
 	add_child(result_panel)
 
+	_build_pause_button()
+	_build_auto_button()
+	_build_pause_menu()
+
+
+## 左上角暂停按钮（触屏用户没有 ESC，必须给可点入口）
+func _build_pause_button() -> void:
+	var holder := Control.new()
+	holder.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	holder.offset_left = 18
+	holder.offset_right = 66
+	holder.offset_top = 92
+	holder.offset_bottom = 140
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(holder)
+
+	var b := Button.new()
+	b.text = "❚❚"
+	b.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	b.add_theme_font_size_override("font_size", 16)
+	b.focus_mode = Control.FOCUS_NONE
+	var sb := Palette.ghost_button(Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.22))
+	b.add_theme_stylebox_override("normal", sb)
+	b.add_theme_stylebox_override("hover", Palette.ghost_button(
+		Color(Palette.CYAN.r, Palette.CYAN.g, Palette.CYAN.b, 0.14), Palette.CYAN))
+	b.add_theme_stylebox_override("pressed", Palette.ghost_button(
+		Color(Palette.CYAN.r, Palette.CYAN.g, Palette.CYAN.b, 0.25), Palette.CYAN))
+	b.add_theme_stylebox_override("focus", sb)
+	b.add_theme_color_override("font_color", Palette.TEXT)
+	b.add_theme_color_override("font_hover_color", Palette.CYAN)
+	b.pressed.connect(func():
+		Sfx.play_ui("ui_confirm")
+		pause_requested.emit())
+	holder.add_child(b)
+
+
+## AUTO 演示开关（右上角）。开启后 GameScene 自动判定，玩家可随时接管。
+func _build_auto_button() -> void:
+	# 放在分数下方一行、右上角；用 mouse_filter STOP 保证能点到（HUD 主体是 IGNORE）
+	var holder := Control.new()
+	holder.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	holder.anchor_left = 1.0
+	holder.anchor_right = 1.0
+	holder.offset_left = -160
+	holder.offset_right = -20
+	holder.offset_top = 86
+	holder.offset_bottom = 128
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(holder)
+
+	auto_btn = Button.new()
+	auto_btn.text = "AUTO  关"
+	auto_btn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	auto_btn.add_theme_font_size_override("font_size", 14)
+	auto_btn.focus_mode = Control.FOCUS_NONE
+	_style_auto_button(auto_btn, false)
+	auto_btn.pressed.connect(func():
+		Sfx.play_ui("ui_confirm")
+		set_auto(not _auto_state)
+		auto_toggled.emit(_auto_state))
+	holder.add_child(auto_btn)
+
+
+func _style_auto_button(b: Button, on: bool) -> void:
+	var col := Palette.PINK_HOT if on else Palette.MUTED
+	var sb := Palette.ghost_button(
+		Color(col.r, col.g, col.b, 0.18 if on else 0.07),
+		Color(col.r, col.g, col.b, 0.85 if on else 0.30))
+	b.add_theme_stylebox_override("normal", sb)
+	b.add_theme_stylebox_override("hover", Palette.ghost_button(
+		Color(col.r, col.g, col.b, 0.28), col))
+	b.add_theme_stylebox_override("pressed", Palette.ghost_button(
+		Color(col.r, col.g, col.b, 0.40), col))
+	b.add_theme_stylebox_override("focus", sb)
+	b.add_theme_color_override("font_color", col if on else Palette.TEXT_MUTED)
+	b.add_theme_color_override("font_hover_color", Palette.WHITE)
+
+
+## 程序化切换 AUTO（HUD 按钮与外部调用共用一个入口）
+func set_auto(on: bool) -> void:
+	_auto_state = on
+	if auto_btn:
+		auto_btn.text = "AUTO  开" if on else "AUTO  关"
+		_style_auto_button(auto_btn, on)
+
+
+func is_auto() -> bool:
+	return _auto_state
+
+
+## 暂停菜单：半透明遮罩 + 居中硬边面板 + 四个纵向按钮
+func _build_pause_menu() -> void:
+	pause_menu = Control.new()
+	pause_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pause_menu.visible = false
+	pause_menu.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(pause_menu)
+
+	var veil := ColorRect.new()
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	veil.color = Color(Palette.BG0.r, Palette.BG0.g, Palette.BG0.b, 0.78)
+	veil.mouse_filter = Control.MOUSE_FILTER_STOP
+	pause_menu.add_child(veil)
+
+	var box := PanelContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	box.anchor_top = 0.5
+	box.anchor_bottom = 0.5
+	box.offset_left = -170
+	box.offset_right = 170
+	box.offset_top = -168
+	box.offset_bottom = 168
+	box.add_theme_stylebox_override("panel",
+		Palette.accent_top_panel(Palette.PANEL_SOLID, Palette.CYAN, 4,
+			Vector4(28, 26, 28, 26)))
+	pause_menu.add_child(box)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(vb)
+
+	var head := PrismUI.italic_title("暂  停", 30, Palette.WHITE)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(head)
+
+	var hint := PrismUI.tech_label("PAUSED  ·  ESC 继续", 11, Palette.MUTED)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(hint)
+
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0, 6)
+	vb.add_child(spacer)
+
+	_pause_button(vb, "继续游戏", Palette.CYAN, func(): resume_requested.emit())
+	_pause_button(vb, "重新开始", Palette.AMBER, func(): retry_requested.emit())
+	_pause_button(vb, "立即结算", Palette.PINK_HOT, func(): finish_requested.emit())
+	_pause_button(vb, "退出谱面", Palette.MUTED, func(): quit_requested.emit())
+
+
+func _pause_button(parent: Control, text: String, col: Color, cb: Callable) -> void:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(280, 52)
+	b.add_theme_font_size_override("font_size", 18)
+	PrismUI.slant_button_style(b, col, PrismUI.Btn.SOLID)
+	b.pressed.connect(func():
+		Sfx.play_ui("ui_confirm")
+		cb.call())
+	parent.add_child(b)
+
+
+func open_pause_menu() -> void:
+	if _pause_open:
+		return
+	_pause_open = true
+	# 暂停时收起 AUTO 按钮，避免误触
+	if auto_btn:
+		auto_btn.get_parent().visible = false
+	pause_menu.visible = true
+	pause_menu.modulate = Color(1, 1, 1, 0)
+	var tw := create_tween()
+	tw.tween_property(pause_menu, "modulate", Color(1, 1, 1, 1), 0.18)
+
+
+func close_pause_menu() -> void:
+	if not _pause_open:
+		return
+	_pause_open = false
+	if auto_btn:
+		auto_btn.get_parent().visible = true
+	pause_menu.visible = false
+
+
+func is_pause_open() -> bool:
+	return _pause_open
+
 
 func _bar_style() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -209,14 +408,15 @@ func update_hud(score: int, combo: int, judgement: int, counts: Dictionary) -> v
 	_judge_flash = 1.0
 	_judge_color = GameState.JUDGE_COLOR.get(judgement, Color.WHITE)
 	_judge_text = GameState.JUDGE_LABEL.get(judgement, "")
-	# 准确率
+	# 准确率：与得分权重同源（PERFECT 1.0 / GOOD 0.65 / BAD 0.30 / MISS 0）
 	var total := 0
 	for k in counts.keys():
 		total += int(counts[k])
 	if total > 0:
-		var w: float = (float(counts.get(0, 0)) * 1.0 + float(counts.get(1, 0)) * 0.7
-			+ float(counts.get(2, 0)) * 0.35) / float(total)
-		accuracy_label.text = "%.2f%%" % (w * 100.0)
+		var w := 0.0
+		for i in GameState.ACC_WEIGHT.size():
+			w += float(counts.get(i, 0)) * float(GameState.ACC_WEIGHT[i])
+		accuracy_label.text = "%.2f%%" % (w / float(total) * 100.0)
 
 
 func update_progress(ratio: float) -> void:
@@ -272,20 +472,28 @@ func show_result(score: int, rank: String, accuracy: float, max_combo: int,
 	var rk := Label.new()
 	rk.text = rank
 	rk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rk.add_theme_font_size_override("font_size", 108)
+	rk.add_theme_font_size_override("font_size", 108 if rank != "φ" else 124)
 	var rank_col := _rank_color(rank)
 	rk.add_theme_color_override("font_color", rank_col)
 	rk.add_theme_color_override("font_shadow_color",
 		Color(rank_col.r, rank_col.g, rank_col.b, 0.45))
 	rk.add_theme_constant_override("shadow_outline_size", 14)
 	lcol.add_child(rk)
+	# 评级入场：从放大回弹（在 _process 里缓动，pivot 依赖实际 layout 后的尺寸）
+	_rank_label = rk
+	_rank_pop = 1.0
 
 	var sc := Label.new()
-	sc.text = "%d" % score
+	sc.text = "0"
 	sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sc.add_theme_font_size_override("font_size", 40)
 	sc.add_theme_color_override("font_color", Palette.TEXT)
 	lcol.add_child(sc)
+	# 分数滚动：从 0 滚到最终值（Phigros 结算的核心手感）
+	_roll_label = sc
+	sc.text = _thousands(0)
+	_roll_from = 0.0
+	_roll_to = float(score)
 
 	if chapter_id != "":
 		var nb := Label.new()
@@ -326,11 +534,11 @@ func show_result(score: int, rank: String, accuracy: float, max_combo: int,
 	sep.add_theme_constant_override("separation", 6)
 	rcol.add_child(sep)
 
+	# 四档判定逐项计数：PERFECT / GOOD / BAD / MISS（对齐 Phigros）
 	var counts: Dictionary = GameState.judge_counts
-	rcol.add_child(_stat_row("PERFECT", "%d" % int(counts.get(0, 0)), GameState.JUDGE_COLOR[0]))
-	rcol.add_child(_stat_row("GREAT", "%d" % int(counts.get(1, 0)), GameState.JUDGE_COLOR[1]))
-	rcol.add_child(_stat_row("GOOD", "%d" % int(counts.get(2, 0)), GameState.JUDGE_COLOR[2]))
-	rcol.add_child(_stat_row("MISS", "%d" % int(counts.get(3, 0)), GameState.JUDGE_COLOR[3]))
+	for i in 4:
+		rcol.add_child(_stat_row(GameState.JUDGE_LABEL[i], "%d" % int(counts.get(i, 0)),
+			GameState.JUDGE_COLOR[i]))
 
 	# —— 按钮行（普通流式布局，不再绝对定位） ——
 	var btns := HBoxContainer.new()
@@ -364,13 +572,16 @@ func show_result(score: int, rank: String, accuracy: float, max_combo: int,
 	tw.tween_property(result_panel, "modulate", Color(1, 1, 1, 1), 0.45)
 
 
-## 评级配色（Phigros 习惯：越高的档金色越强，低档转冷色）
+## 评级配色（Phigros 习惯：φ 最高，往低档转冷色；F 用警示红）
 func _rank_color(rank: String) -> Color:
 	match rank:
-		"SS", "S": return Palette.GOLD
-		"A": return Palette.TEAL
-		"B", "C": return Palette.GREEN
-		"D", "E": return Palette.JUDGE_MISS
+		"φ": return Palette.GOLD
+		"V": return Color(1.0, 0.647, 0.290)   # 橙金，仅次于 φ
+		"S": return Palette.TEAL
+		"A": return Palette.CYAN
+		"B": return Palette.GREEN
+		"C": return Color(0.478, 0.647, 0.800)  # 冷蓝
+		"F": return Palette.JUDGE_MISS
 	return Palette.INK
 
 
@@ -441,3 +652,41 @@ func _process(delta: float) -> void:
 		_paradox_banner.scale = Vector2.ONE * (1.0 + (1.0 - a) * 0.3)
 	else:
 		_paradox_banner.modulate = Color(1, 1, 1, 0)
+
+	_update_result_anim(delta)
+
+
+## 结算动画：评级放大回弹 + 分数滚动。
+## 用「缓出 + 轻微超调」而不是线性插值，滚动才有冲劲。
+func _update_result_anim(delta: float) -> void:
+	if _rank_label and _rank_pop > 0.0:
+		_rank_pop = maxf(0.0, _rank_pop - delta * 2.2)
+		# ease-out-back：1.1 倍轻微冲过再回收
+		var k := 1.0 - _rank_pop
+		var over := sin(k * PI) * 0.14
+		var s := 1.0 + _rank_pop * 0.9 + over
+		_rank_label.pivot_offset = _rank_label.size * 0.5
+		_rank_label.scale = Vector2(s, s)
+
+	if _roll_label:
+		if _roll_cur < _roll_to:
+			# 剩余距离越大滚得越快，尾段自然收慢
+			var remain := _roll_to - _roll_cur
+			var step := maxf(remain * delta * 5.5, float(_roll_to) * delta * 1.6)
+			_roll_cur = minf(_roll_to, _roll_cur + step)
+			_roll_label.text = _thousands(int(round(_roll_cur)))
+		elif _roll_label.text != _thousands(int(_roll_to)):
+			_roll_label.text = _thousands(int(_roll_to))
+
+
+## 千分位分隔（结算分数 859400 → 859,400，读感才像 Phigros）
+static func _thousands(v: int) -> String:
+	var t := str(absi(v))
+	var out := ""
+	var c := 0
+	for i in range(t.length() - 1, -1, -1):
+		out = t[i] + out
+		c += 1
+		if c % 3 == 0 and i > 0:
+			out = "," + out
+	return out

@@ -1,23 +1,27 @@
 class_name StoryPlayer
 extends Control
-## 剧情播放器：漫画分镜 + 无框手写台词
+## 剧情播放器：漫画分镜 + 无框科技体台词
 ##
 ## 交互：
 ##  - 点击/触摸屏幕推进
 ##  - 打字机逐字显示，可点击跳过到完整文本
 ##  - 背景做 Ken Burns 缓动（缓慢推近），角色做进出场位移
 ##
-## 视觉（v0.2 改版）：
-##  - **取消所有对话框/名字牌**：台词用手写体（马善政楷书）直接打在立绘上。
+## 视觉（v0.3 改版）：
+##  - **取消所有对话框/名字牌**：台词用科技体（思源黑体子集）直接打在立绘上。
 ##  - 文字带墨色描边 + 轻微投影，保证在浅色立绘与深色场景图上都清晰可读。
 ##  - 说话者名单独挂在台词左上角，无底无框，仅一支小笔触。
 ##  - 未发言角色降低亮度并轻微退后，突出当前说话者。
+##
+## 字体说明：原先用的马善政楷书（手写体）被用户判定「不符合科技感风格」，
+## v0.3 起统一改用与全 UI 一致的思源黑体子集，且不倾斜。
 
 signal finished
 
 const TYPE_SPEED := 42.0        # 每秒字符数
 const BG_ZOOM := 0.14           # 背景推近幅度
-const HAND_FONT := "res://assets/fonts/MaShanZheng-Subset.ttf"
+## 剧情台词字体：与全 UI 一致的科技体（直立、无衬线）
+const TECH_FONT := "res://assets/fonts/SourceHanSansCN-Subset.otf"
 
 ## 台词区（归一化视口坐标，横屏布局：文字压在立绘下三分之一处）
 const TEXT_LEFT := 0.055
@@ -39,7 +43,7 @@ var _narration_label: Label
 var _advance_hint: Label
 var _scrim: ColorRect
 
-var _hand_font: FontFile
+var _tech_font: FontFile
 var _type_t := 0.0
 var _full_text := ""
 var _typing := false
@@ -50,22 +54,22 @@ var _char_nodes: Dictionary = {}   # id -> {node, scale}
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_load_hand_font()
+	_load_tech_font()
 	_build_ui()
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
-## 手写体：优先项目子集，缺失则回退主题字体（不崩）
-func _load_hand_font() -> void:
-	if ResourceLoader.exists(HAND_FONT):
-		var res: Resource = ResourceLoader.load(HAND_FONT)
+## 科技体：项目子集，缺失则回退主题字体（不崩）
+func _load_tech_font() -> void:
+	if ResourceLoader.exists(TECH_FONT):
+		var res: Resource = ResourceLoader.load(TECH_FONT)
 		if res is FontFile:
-			_hand_font = res
+			_tech_font = res
 
 
 func _font() -> Font:
-	if _hand_font != null:
-		return _hand_font
+	if _tech_font != null:
+		return _tech_font
 	var th := ThemeDB.get_project_theme()
 	if th != null and th.default_font != null:
 		return th.default_font
@@ -197,7 +201,7 @@ func _next_node() -> void:
 		_bg_tween.tween_property(_bg_rect, "scale", Vector2(1.0 + BG_ZOOM, 1.0 + BG_ZOOM), 6.0)\
 			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		_bg_rect.modulate = Color(1, 1, 1, 0)
-		create_tween().tween_property(_bg_rect, "modulate", Color(1, 1, 1, 1), 0.45)
+		create_tween().tween_property(_bg_rect, "modulate", Color(1, 1, 1, 1), 0.14)
 
 	# 角色
 	_setup_characters(n.get("chars", []))
@@ -217,7 +221,7 @@ func _next_node() -> void:
 		_narration_label.visible = true
 		_narration_label.text = nar
 		_narration_label.modulate = Color(1, 1, 1, 0)
-		create_tween().tween_property(_narration_label, "modulate", Color(1, 1, 1, 1), 0.4)
+		create_tween().tween_property(_narration_label, "modulate", Color(1, 1, 1, 1), 0.13)
 		return
 
 	# 有台词
@@ -274,7 +278,7 @@ func _setup_characters(chars: Array) -> void:
 		tr.modulate = Color(1, 1, 1, 0)
 		var tw := create_tween()
 		tw.set_parallel(true)
-		tw.tween_property(tr, "modulate", Color(1, 1, 1, 1), 0.35)
+		tw.tween_property(tr, "modulate", Color(1, 1, 1, 1), 0.12)
 		tw.tween_property(tr, "position:y", tr.position.y - 26.0, 0.45)\
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
@@ -306,7 +310,7 @@ func _show_line(line: Dictionary) -> void:
 
 	# 台词淡入（无滑框，纯文字渐显）
 	_line_label.modulate = Color(1, 1, 1, 0)
-	create_tween().tween_property(_line_label, "modulate", Color(1, 1, 1, 1), 0.18)
+	create_tween().tween_property(_line_label, "modulate", Color(1, 1, 1, 1), 0.10)
 
 	# 说话者高亮 / 其他人压暗退后
 	for id in _char_nodes.keys():
@@ -320,8 +324,8 @@ func _show_line(line: Dictionary) -> void:
 		if id == who:
 			node.modulate = Color(1, 1, 1, 1)
 			node.z_index = 2
-			tw.tween_property(node, "modulate", Color(1, 1, 1, 1), 0.28)
-			tw.tween_property(node, "scale", Vector2(base_scale, base_scale), 0.28)
+			tw.tween_property(node, "modulate", Color(1, 1, 1, 1), 0.12)
+			tw.tween_property(node, "scale", Vector2(base_scale, base_scale), 0.14)
 		else:
 			node.z_index = 1
 			tw.tween_property(node, "modulate", Color(0.55, 0.58, 0.64, 1), 0.28)

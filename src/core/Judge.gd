@@ -2,11 +2,14 @@ class_name Judge
 extends Node
 ## 判定器：处理输入与音符的时间匹配
 ##
-## 判定窗口（秒）：
+## 判定窗口（秒），对齐 Phigros 手感：
 ##   PERFECT: ±0.045
-##   GREAT:   ±0.090
-##   GOOD:    ±0.135
-##   超过 GOOD 窗口且已过判定点 → MISS
+##   GOOD:    ±0.090
+##   BAD:     ±0.135
+##   超过 BAD 窗口且已过判定点 → MISS
+##
+## 连击规则（Phigros 一致）：
+##   PERFECT / GOOD / BAD 都**不断连击**，只有 MISS 断。
 ##
 ## 设计：
 ##  - 优先匹配「离判定时间最近」的未判定音符。
@@ -18,8 +21,8 @@ signal hold_broken(note: Chart.Note)
 signal combo_updated(combo: int)
 
 const W_PERFECT := 0.045
-const W_GREAT := 0.090
-const W_GOOD := 0.135
+const W_GOOD := 0.090
+const W_BAD := 0.135
 
 var chart: Chart
 var clock: AudioClock
@@ -36,11 +39,12 @@ var _swipe_time := 0.0
 var _last_touch_pos := Vector2.ZERO
 
 ## 判定统计
-var counts := {0: 0, 1: 0, 2: 0, 3: 0}   # PERFECT/GREAT/GOOD/MISS
+var counts := {0: 0, 1: 0, 2: 0, 3: 0}   # PERFECT/GOOD/BAD/MISS
 var total_notes := 0
 var accuracy_sum := 0.0
 
-const ACC_WEIGHT := [1.0, 0.7, 0.35, 0.0]
+## 准度权重：PERFECT 1.0 / GOOD 0.65 / BAD 0.30 / MISS 0
+const ACC_WEIGHT := [1.0, 0.65, 0.30, 0.0]
 
 
 func setup(c: Chart, clk: AudioClock, lanes: int = Chart.LANES) -> void:
@@ -97,7 +101,7 @@ func update(time: float) -> void:
 	for n in chart.data.notes:
 		if n.is_judged():
 			continue
-		if time > n.time + W_GOOD:
+		if time > n.time + W_BAD:
 			# 错过
 			n.judgement = 3
 			_register(3, n)
@@ -121,7 +125,7 @@ func _try_hit(lane: int, time: float, is_swipe := false) -> void:
 			continue
 		if n.lane != lane:
 			continue
-		if abs(n.time - time) > W_GOOD:
+		if abs(n.time - time) > W_BAD:
 			continue
 		# FLICK 需要滑动动作
 		if n.type == Chart.NoteType.FLICK and not is_swipe:
@@ -148,10 +152,10 @@ func _try_hit(lane: int, time: float, is_swipe := false) -> void:
 func _judge_from_delta(dt: float) -> int:
 	if dt <= W_PERFECT:
 		return 0   # PERFECT
-	elif dt <= W_GREAT:
-		return 1   # GREAT
 	elif dt <= W_GOOD:
-		return 2   # GOOD
+		return 1   # GOOD
+	elif dt <= W_BAD:
+		return 2   # BAD
 	return 3       # MISS
 
 

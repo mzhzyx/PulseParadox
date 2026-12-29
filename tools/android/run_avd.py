@@ -13,12 +13,18 @@
   启动前请关掉微信 / QQ / 网易云等占内存的程序。
 
 用法：
-    python tools/android/run_avd.py --recreate   # 删旧的重建（推荐先跑）
+    python tools/android/run_avd.py --recreate        # 删旧的重建（推荐先跑）
     python tools/android/run_avd.py --create
-    python tools/android/run_avd.py --start      # 建（如缺）+ 启动并等 boot
+    python tools/android/run_avd.py --start           # headless：仅后台跑，无窗口
+    python tools/android/run_avd.py --start --window  # 带窗口：屏幕上能看到模拟器
     python tools/android/run_avd.py --stop
     python tools/android/run_avd.py --status
-    python tools/android/run_avd.py --shot out.png   # 截取模拟器当前画面
+    python tools/android/run_avd.py --shot out.png    # 截取模拟器当前画面
+
+★ headless vs 窗口 ★
+  默认 `-no-window`（进程名会变成 qemu-system-x86_64-headless），
+  屏幕上**看不到模拟器**，只适合脚本化截图验证。
+  要在桌面上操作模拟器，必须加 `--window`。
 """
 from __future__ import annotations
 
@@ -32,7 +38,11 @@ SDK = os.environ.get("PP_ANDROID_SDK") or r"E:\AndroidSDK"
 AVD_NAME = os.environ.get("PP_AVD") or "pp_test"
 # ★ AVD 数据目录放 E 盘，否则 6.4GB 的 userdata 会啃掉本就紧张的 C 盘
 AVD_HOME = os.path.join(SDK, "avd")
-PKG = "system-images;android-34;google_apis;x86_64"
+# 系统镜像 API 级别：默认 34；验证 Android 15/16 的 16KB 页兼容时用 36。
+API = os.environ.get("PP_API") or "34"
+# 镜像 tag：默认 google_apis；16KB 页环境用 google_apis_ps16k
+TAG = os.environ.get("PP_TAG") or "google_apis"
+PKG = f"system-images;android-{API};{TAG};x86_64"
 
 # 降配参数
 RAM_MB = 1024
@@ -193,25 +203,30 @@ def wait_boot(timeout: float = 900.0) -> bool:
     return False
 
 
-def start() -> None:
+def start(window: bool = False) -> None:
     create_avd()
     if devices():
         print(" 已有设备在线，跳过启动")
     else:
-        print(f" 启动模拟器（headless / RAM {RAM_MB}MB / {CORES} 核 / {LCD_W}x{LCD_H}）")
+        mode = "窗口" if window else "headless"
+        print(f" 启动模拟器（{mode} / RAM {RAM_MB}MB / {CORES} 核 / {LCD_W}x{LCD_H}）")
         log = os.path.join(os.path.dirname(os.path.abspath(__file__)), "emulator_log.txt")
-        subprocess.Popen(
-            [EMU, "-avd", AVD_NAME,
-             "-no-window", "-no-audio", "-no-boot-anim",
-             "-gpu", "swiftshader_indirect",
-             "-no-snapshot",
-             "-memory", str(RAM_MB),
-             "-cores", str(CORES),
-             "-netdelay", "none", "-netspeed", "full",
-             "-accel", "auto"],
-            env=env(), stdout=open(log, "w", encoding="utf-8"),
-            stderr=subprocess.STDOUT, cwd=SDK,
-        )
+        args = [EMU]
+        if not window:
+            # ★ 必须放在 -avd 之前：emulator 会把 -avd 紧邻的 token 当作 AVD 名，
+            #   插在中间会让它以为 AVD 叫 "-no-window"（曾导致启动失败）。
+            args.append("-no-window")
+        args += ["-avd", AVD_NAME,
+                 "-no-audio", "-no-boot-anim",
+                 "-gpu", "swiftshader_indirect",
+                 "-no-snapshot",
+                 "-memory", str(RAM_MB),
+                 "-cores", str(CORES),
+                 "-netdelay", "none", "-netspeed", "full",
+                 "-accel", "auto"]
+        subprocess.Popen(args, env=env(),
+                         stdout=open(log, "w", encoding="utf-8"),
+                         stderr=subprocess.STDOUT, cwd=SDK)
         print(f" 日志 → {log}")
     if not wait_boot():
         raise SystemExit(2)
@@ -251,21 +266,37 @@ def status() -> None:
 
 
 def main() -> None:
+    global AVD_NAME, PKG, API, TAG
     ap = argparse.ArgumentParser()
     ap.add_argument("--create", action="store_true")
     ap.add_argument("--recreate", action="store_true")
     ap.add_argument("--start", action="store_true")
+    ap.add_argument("--window", action="store_true",
+                    help="带窗口启动（默认 headless，屏幕上看不到）")
     ap.add_argument("--stop", action="store_true")
     ap.add_argument("--status", action="store_true")
     ap.add_argument("--shot", metavar="OUT")
+    ap.add_argument("--api", metavar="N",
+                    help="系统镜像 API 级别（默认 34；用 36 验证 Android 16）")
+    ap.add_argument("--tag", metavar="TAG",
+                    help="镜像 tag（默认 google_apis；16KB 页用 google_apis_ps16k）")
+    ap.add_argument("--name", metavar="AVD",
+                    help="AVD 名称（默认 pp_test，--api 36 时建议 pp_test36）")
     a = ap.parse_args()
+    if a.api:
+        API = a.api
+    if a.tag:
+        TAG = a.tag
+    PKG = f"system-images;android-{API};{TAG};x86_64"
+    if a.name:
+        AVD_NAME = a.name
     os.makedirs(os.path.dirname(os.path.abspath(__file__)), exist_ok=True)
     if a.recreate:
         create_avd(recreate=True)
     elif a.create:
         create_avd()
     elif a.start:
-        start()
+        start(window=a.window)
     elif a.stop:
         stop()
     elif a.shot:

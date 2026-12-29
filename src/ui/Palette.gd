@@ -71,6 +71,27 @@ const DIFF_AT := Color(0.7843, 0.4196, 1.0)       # #c86bff
 const SKEW := 0.2126
 const SKEW_SOFT := 0.105    # skewX(-6deg)，用于曲目行等较轻的斜切
 
+# ================= 音符配色（v0.3，对齐 Phigros 类型语义） =================
+# Phigros 里四类音符各有约定色，玩家靠颜色一秒识别该用什么操作：
+#   Tap  → 蓝（点一下）
+#   Hold → 青（按住不放，拖长条）
+#   Drag → 黄（任意滑动经过，无需精确落点）
+#   Flick → 粉（朝任意方向快速甩）
+const NOTE_TAP := Color(0.1647, 0.8157, 1.0)      # #2AD0FF 亮蓝
+const NOTE_HOLD := Color(0.3412, 0.9490, 1.0)     # #57F2FF 冰青
+const NOTE_DRAG := Color(1.0, 0.8235, 0.2902)     # #FFD24A 亮黄
+const NOTE_FLICK := Color(1.0, 0.3098, 0.6392)    # #FF4FA3 亮粉
+
+
+## 按音符类型取色（0=TAP 1=HOLD 2=SLIDE/Drag 3=FLICK）
+static func note_color(t: int) -> Color:
+	match t:
+		0: return NOTE_TAP
+		1: return NOTE_HOLD
+		2: return NOTE_DRAG
+		3: return NOTE_FLICK
+	return NOTE_TAP
+
 
 ## 四档难度色按索引取（0=EZ 1=HD 2=IN 3=AT）
 static func diff_color(tier: int) -> Color:

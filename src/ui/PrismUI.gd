@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## 已通过 tools/PrismProbe.gd 实测（gl_compatibility 下全部可用）：
 ##   ✓ StyleBoxFlat.skew            → 斜切面板/按钮
-##   ✓ FontVariation.variation_transform → 真斜体字形
+##   ✓ FontVariation.spacing_glyph  → 字距（技术感标签用）
 ##   ✓ font_color 透明 + outline_size   → 空心描边巨字
 ##   ✓ 着色器按 UV.y 混色            → 渐变文字
 ##
@@ -12,9 +12,13 @@ extends RefCounted
 ##   · 一律硬边直角，不用圆角。
 ##   · 斜切统一走 SKEW（tan12°），方向与 CSS skewX(-12deg) 的「前倾」外观一致。
 ##   · 大写拉丁文一律加字距（tracking），做技术感标签。
+##
+## 【v0.3 字体规范】用户明确要求「字体不要用斜体」——
+##   本作所有文字一律直立。原先的 variation_transform 斜体已全部移除，
+##   斜切几何（面板/按钮的平行四边形）保留，两者是不同层面的东西：
+##   斜的是形状，不是字。`italic_*` 系列函数名保留为兼容别名，实现已改为直立。
 
 const BASE_UI_FONT := "res://assets/fonts/SourceHanSansCN-Subset.otf"
-const HAND_FONT := "res://assets/fonts/MaShanZheng-Subset.ttf"
 
 # 切变 / 字距字体缓存：FontVariation 每次 new 都会重新上传字形图集，必须复用
 static var _font_cache: Dictionary = {}
@@ -29,21 +33,13 @@ static func base_font() -> Font:
 
 
 static func hand_font() -> Font:
-	if ResourceLoader.exists(HAND_FONT):
-		return ResourceLoader.load(HAND_FONT)
-	return null
+	# 兼容旧调用点：v0.3 起剧情不再用手写体，统一改走 base_font。
+	return base_font()
 
 
-## 斜体字形（真切变，非描边伪造）
-static func italic(size_dummy_unused: int = 0, amount: float = 0.24) -> FontVariation:
-	var key := "italic:%.3f" % amount
-	if _font_cache.has(key):
-		return _font_cache[key]
-	var fv := FontVariation.new()
-	fv.base_font = base_font()
-	fv.variation_transform = Transform2D(Vector2(1.0, 0.0), Vector2(amount, 1.0), Vector2.ZERO)
-	_font_cache[key] = fv
-	return fv
+## 直立字体（原斜体，v0.3 起一律不倾斜）。签名保留以兼容既有调用。
+static func italic(_size_dummy_unused: int = 0, _amount: float = 0.24) -> Font:
+	return base_font()
 
 
 ## 加字距的大写技术标签字体
@@ -58,14 +54,13 @@ static func tracked(spacing: int = 4) -> FontVariation:
 	return fv
 
 
-## 斜体 + 字距（巨字标题用）
-static func italic_tracked(amount: float = 0.24, spacing: int = 2) -> FontVariation:
-	var key := "it:%.3f:%d" % [amount, spacing]
+## 字距（巨字标题用）；不再叠加倾斜
+static func italic_tracked(_amount: float = 0.24, spacing: int = 2) -> FontVariation:
+	var key := "tracked2:%d" % spacing
 	if _font_cache.has(key):
 		return _font_cache[key]
 	var fv := FontVariation.new()
 	fv.base_font = base_font()
-	fv.variation_transform = Transform2D(Vector2(1.0, 0.0), Vector2(amount, 1.0), Vector2.ZERO)
 	fv.spacing_glyph = spacing
 	_font_cache[key] = fv
 	return fv
@@ -340,10 +335,10 @@ void fragment() {
 
 ## 空心描边巨字（PRISM 的 .home-giant-word / .res-bg-word）
 static func giant_word(text: String, size: int, outline: int = 2,
-		col: Color = Color(1, 1, 1, 0.065), italic: bool = true) -> Label:
+		col: Color = Color(1, 1, 1, 0.065), _italic: bool = true) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_override("font", italic_tracked() if italic else base_font())
+	l.add_theme_font_override("font", italic_tracked())
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", Color(1, 1, 1, 0))
 	l.add_theme_color_override("font_outline_color", col)
@@ -363,11 +358,11 @@ static func tech_label(text: String, size: int = 12, col: Color = Palette.MUTED)
 	return l
 
 
-## 斜体标题（PRISM 的 h2 风格）
+## 标题（PRISM 的 h2 风格；v0.3 起直立不倾斜）
 static func italic_title(text: String, size: int = 34, col: Color = Palette.WHITE) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_override("font", italic())
+	l.add_theme_font_override("font", base_font())
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -387,17 +382,51 @@ static func glow(label: Label, col: Color, size: int = 12) -> Label:
 
 enum Btn { SOLID, GHOST, PRIMARY }
 
-## PRISM .slant-btn 系列按钮。原生 Button + 斜切 StyleBoxFlat + 斜体字形，
-## 因此焦点环、键盘操作、无障碍全部保留。
+## PRISM .slant-btn 系列按钮。原生 Button + 斜切 StyleBoxFlat（形状斜切，
+## 文字保持直立），因此焦点环、键盘操作、无障碍全部保留。
 static func slant_button(text: String, accent: Color = Palette.CYAN, mode := Btn.SOLID,
 		min_size := Vector2(180, 50), font_size: int = 18) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = min_size
 	b.focus_mode = Control.FOCUS_ALL
-	b.add_theme_font_override("font", italic(0, 0.20))
 	b.add_theme_font_size_override("font_size", font_size)
+	slant_button_style(b, accent, mode)
+
+	b.focus_entered.connect(func(): Sfx.play_ui("ui_move"))
+	b.pressed.connect(func(): Sfx.play_ui("ui_confirm"))
+	attach_tap_punch(b)
+	return b
+
+
+## 点击脉冲（点击动效）：按下瞬间缩到 0.94 再弹回 1.0。
+## 用 Tween 而不是 modulate 淡入淡出 —— 后者会整块变暗，观感发飘。
+static func attach_tap_punch(b: Button) -> void:
+	if b.has_meta("tap_punch"):
+		return
+	b.set_meta("tap_punch", true)
+	b.button_down.connect(func():
+		if b.has_meta("_punch") and (b.get_meta("_punch") as Tween) and (b.get_meta("_punch") as Tween).is_valid():
+			(b.get_meta("_punch") as Tween).kill()
+		b.pivot_offset = b.size * 0.5
+		var t1 := b.create_tween()
+		t1.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		t1.tween_property(b, "scale", Vector2(0.94, 0.94), 0.07)
+		b.set_meta("_punch", t1))
+	b.button_up.connect(func():
+		b.pivot_offset = b.size * 0.5
+		var t2 := b.create_tween()
+		t2.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		t2.tween_property(b, "scale", Vector2(1.0, 1.0), 0.20)
+		b.set_meta("_punch", t2))
+
+
+## 给「已存在的 Button」套上 PRISM 斜切按钮皮肤（尺寸/回调由调用方接管）。
+static func slant_button_style(b: Button, accent: Color = Palette.CYAN,
+		mode := Btn.SOLID) -> void:
+	b.add_theme_font_override("font", base_font())
 	b.add_theme_constant_override("outline_size", 0)
+	attach_tap_punch(b)
 
 	match mode:
 		Btn.PRIMARY:
@@ -427,10 +456,6 @@ static func slant_button(text: String, accent: Color = Palette.CYAN, mode := Btn
 			b.add_theme_stylebox_override("hover", _btn_style(Color(accent.r, accent.g, accent.b, 0.10), accent, 1))
 			b.add_theme_stylebox_override("pressed", _btn_style(Color(accent.r, accent.g, accent.b, 0.22), accent, 1))
 			b.add_theme_stylebox_override("focus", _btn_style(Color(0, 0, 0, 0), accent, 2))
-
-	b.focus_entered.connect(func(): Sfx.play_ui("ui_move"))
-	b.pressed.connect(func(): Sfx.play_ui("ui_confirm"))
-	return b
 
 
 static func _btn_style(bg: Color, border: Color, border_w: int) -> StyleBoxFlat:
@@ -477,6 +502,7 @@ static func icon_button(text: String, min_size := Vector2(46, 46)) -> Button:
 	b.add_theme_stylebox_override("disabled", _btn_style(Color(0.039, 0.055, 0.086, 0.3), Palette.LINE_SOFT, 1))
 	b.add_theme_stylebox_override("focus", _btn_style(Color(0, 0, 0, 0), Palette.CYAN, 2))
 	b.focus_entered.connect(func(): Sfx.play_ui("ui_move"))
+	attach_tap_punch(b)
 	return b
 
 
@@ -538,18 +564,17 @@ static func fix_scroll(sc: ScrollContainer) -> ScrollContainer:
 	return sc
 
 
-## 逐节点应用斜体（递归，用于不想手写每一层的场景）
-static func apply_italic(node: Node, amount: float = 0.24) -> void:
+## 逐节点应用标题字体（递归，用于不想手写每一层的场景）。v0.3 起为直立。
+static func apply_italic(node: Node, _amount: float = 0.24) -> void:
 	if node is Label:
-		(node as Label).add_theme_font_override("font", italic(0, amount))
+		(node as Label).add_theme_font_override("font", base_font())
 	for c in node.get_children():
-		apply_italic(c, amount)
+		apply_italic(c, _amount)
 
 
 ## 圆形边框（环形装饰，用 line 拼）
 static func ring_arc(center: Vector2, radius: float, col: Color, dash: float, gap: float,
 		width: float = 2.0) -> Array:
-	# 返回 [点列, 是否闭合] 的段数组，供调用方逐段 draw_polyline
 	var segs := []
 	var step := 0.6 / radius
 	var ang := 0.0
@@ -564,3 +589,62 @@ static func ring_arc(center: Vector2, radius: float, col: Color, dash: float, ga
 		segs.append(pts)
 		ang = a1 + gap / radius
 	return segs
+
+
+## 旋转几何光环：多圈不同半径的虚线环，随时间自转。
+##
+## 主页右侧立绘背后那组"旋转几何光环"就是它 —— 单个 Control 自绘，
+## 不占额外节点、不依赖贴图；各圈半径 / 线宽 / 转速 / 方向都可调。
+##
+## 用法：`var h := PrismUI.GeoHalo.new(); h.add_to(parent, Rect2(...))`
+class GeoHalo:
+	extends Control
+
+	var accent := Palette.CYAN
+	var accent2 := Palette.PINK_HOT
+	var t := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_process(true)
+
+	func _process(delta: float) -> void:
+		t += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var r0 := minf(size.x, size.y) * 0.5
+		# 四圈：半径 / 虚线长 / 间隙 / 线宽 / 转速 / 方向
+		var rings := [
+			[1.00, 0.22, 0.10, 1.6, 0.22, 1.0, accent],
+			[0.86, 0.34, 0.14, 2.2, -0.16, -1.0, accent],
+			[0.71, 0.10, 0.06, 2.8, 0.30, 1.0, accent2],
+			[0.58, 0.42, 0.32, 1.2, -0.40, -1.0, accent],
+		]
+		for rg in rings:
+			var radius: float = r0 * float(rg[0])
+			var dashl: float = radius * float(rg[1])
+			var gap: float = radius * float(rg[2])
+			var w: float = float(rg[3])
+			var spd: float = float(rg[4])
+			var col: Color = rg[6]
+			var alpha := 0.30
+			col.a = alpha
+			_draw_dashed_circle(c, radius, col, dashl, gap, w, t * spd)
+
+	# 十字准星 + 中心小环：让光环有"测量仪"的机械感
+	func _draw_dashed_circle(c: Vector2, radius: float, col: Color, dashl: float,
+			gap: float, w: float, phase: float) -> void:
+		var circ := TAU * radius
+		var unit := dashl + gap
+		var n := maxi(3, int(circ / unit))
+		for i in range(n):
+			var a0 := phase + TAU * float(i) / float(n)
+			var a1 := a0 + dashl / radius
+			var seg := PackedVector2Array()
+			var steps := maxi(3, int((a1 - a0) / (0.14 / radius) + 1))
+			for s in range(steps + 1):
+				var a := a0 + (a1 - a0) * float(s) / float(steps)
+				seg.append(c + Vector2(cos(a), sin(a)) * radius)
+			draw_polyline(seg, col, w, true)
